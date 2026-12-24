@@ -1,0 +1,41 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "perisai-kompres",
+  "compatibility_date": "2026-12-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  "vars": {
+    "TZ": "Asia/Makassar",
+    "SESSION_COOKIE_NAME": "kompres_session_id",
+    "STORAGE_DRIVER": "b2",
+    "MAIL_DRIVER": "resend",
+    "MAIL_FROM_NAME": "Kompres PERISAI",
+    "MAIL_DAILY_CAP": "90"
+  }
+  // Secret wajib dipasang lewat `npx wrangler secret put <NAMA>`:
+  // - TURSO_DATABASE_URL
+  // - TURSO_AUTH_TOKEN
+  // - APP_ORIGIN
+  // - NEXT_PUBLIC_TURNSTILE_SITE_KEY
+  // - TURNSTILE_SECRET_KEY
+  // - B2_ENDPOINT
+  // - B2_REGION
+  // - B2_KEY_ID
+  // - B2_APPLICATION_KEY
+  // - B2_BUCKET
+  // - B2_BUCKET_PRIVATE
+  // - B2_PUBLIC_BASE_URL (opsional jika poster lewat CDN/domain publik B2)
+  // - RESEND_API_KEY
+  // - MAIL_FROM_EMAIL
+  // - MAIL_REPLY_TO (opsional)
+  // - CRON_SECRET
+}

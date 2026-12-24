@@ -1,7 +1,7 @@
 import { formatInTimeZone } from 'date-fns-tz';
 import { TIMEZONE } from '@/lib/time';
 
-export const DEFAULT_MAIL_DAILY_CAP = 400;
+export const DEFAULT_MAIL_DAILY_CAP = 90;
 /** Sisa jatah harian yang disisakan khusus untuk notifikasi penting (prioritas 1–2). */
 export const IMPORTANT_MAIL_RESERVE = 40;
 export const MAX_MAIL_ATTEMPTS = 3;

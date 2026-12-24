@@ -6,7 +6,8 @@ const schema = z.object({
   APP_ORIGIN: z.string().min(1),
   SESSION_COOKIE_NAME: z.string().default('kompres_session_id'),
   TURNSTILE_SECRET_KEY: z.string().optional(),
-  STORAGE_DRIVER: z.enum(['r2', 'local']).default('local'),
+  STORAGE_DRIVER: z.enum(['b2', 'r2', 'local']).default('local'),
+  MAIL_DRIVER: z.enum(['resend', 'smtp']).default('resend'),
   UPLOAD_DIR: z.string().default('./uploads'),
 });
 

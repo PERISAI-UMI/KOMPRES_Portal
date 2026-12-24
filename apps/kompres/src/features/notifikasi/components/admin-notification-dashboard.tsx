@@ -145,9 +145,9 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
         >
           <IconAlertTriangle size={18} className="mt-0.5 shrink-0 text-accent-text" />
           <p>
-            Kredensial SMTP (`SMTP_USER` dan `SMTP_PASS`) belum diisi di `.env`. Notifikasi tetap
-            tampil di kotak masuk portal pengurus, sedangkan pengiriman email akan gagal hingga
-            SMTP dikonfigurasi.
+            Kredensial email (<code>RESEND_API_KEY</code> dan <code>MAIL_FROM_EMAIL</code>) belum
+            diisi. Notifikasi tetap tampil di kotak masuk portal pengurus, sedangkan pengiriman
+            email akan gagal hingga layanan email dikonfigurasi.
           </p>
         </div>
       ) : null}

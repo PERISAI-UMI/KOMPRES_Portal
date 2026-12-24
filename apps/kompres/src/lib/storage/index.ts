@@ -1,14 +1,18 @@
-import { LocalStorageDriver } from './local';
-import { R2StorageDriver } from './r2';
+import { S3StorageDriver } from './s3';
 import type { StorageDriver, StorageVisibility } from './types';
 
 export * from './types';
 export * from './validation';
 
-let cachedDriver: { mode: string; instance: StorageDriver } | undefined;
+export type StorageMode = 'local' | 'r2' | 'b2';
 
-export function getStorageMode(): 'local' | 'r2' {
-  return process.env.STORAGE_DRIVER?.trim() === 'r2' ? 'r2' : 'local';
+let cachedDriver: { mode: StorageMode; instance: StorageDriver } | undefined;
+
+export function getStorageMode(): StorageMode {
+  const raw = process.env.STORAGE_DRIVER?.trim().toLowerCase();
+  if (raw === 'b2') return 'b2';
+  if (raw === 'r2') return 'r2';
+  return 'local';
 }
 
 export function getStorageDriver(): StorageDriver {
@@ -16,9 +20,30 @@ export function getStorageDriver(): StorageDriver {
   if (cachedDriver && cachedDriver.mode === mode) {
     return cachedDriver.instance;
   }
-  const instance = mode === 'r2' ? new R2StorageDriver() : new LocalStorageDriver();
-  cachedDriver = { mode, instance };
-  return instance;
+
+  if (mode === 'b2' || mode === 'r2') {
+    const instance = new S3StorageDriver(mode);
+    cachedDriver = { mode, instance };
+    return instance;
+  }
+
+  // Lazy wrapper supaya node:fs/promises tidak dimuat secara statis pada runtime Cloudflare Workers.
+  const lazyLocal: StorageDriver = {
+    async put(params) {
+      const { LocalStorageDriver } = await import('./local');
+      return new LocalStorageDriver().put(params);
+    },
+    async get(params) {
+      const { LocalStorageDriver } = await import('./local');
+      return new LocalStorageDriver().get(params);
+    },
+    async delete(params) {
+      const { LocalStorageDriver } = await import('./local');
+      return new LocalStorageDriver().delete(params);
+    },
+  };
+  cachedDriver = { mode, instance: lazyLocal };
+  return lazyLocal;
 }
 
 export function inferVisibilityFromKey(key: string): StorageVisibility {
@@ -40,15 +65,21 @@ export function buildStorageKey(params: {
 
 /**
  * Berkas privat selalu disajikan lewat /api/berkas/[id] (tanpa URL publik).
- * Berkas publik memakai R2_PUBLIC_BASE_URL saat driver R2 aktif, atau /api/berkas/[id] di lokal.
+ * Berkas publik memakai B2_PUBLIC_BASE_URL / R2_PUBLIC_BASE_URL / S3_PUBLIC_BASE_URL
+ * saat driver B2/R2 aktif, atau /api/berkas/[id] di lokal.
  */
 export function buildMediaUrl(params: {
   visibility: StorageVisibility;
   key: string;
   idMedia: string;
 }): string {
-  if (params.visibility === 'publik' && getStorageMode() === 'r2') {
-    const base = process.env.R2_PUBLIC_BASE_URL?.trim().replace(/\/+$/, '');
+  const mode = getStorageMode();
+  if (params.visibility === 'publik' && (mode === 'b2' || mode === 'r2')) {
+    const rawBase =
+      mode === 'b2'
+        ? process.env.B2_PUBLIC_BASE_URL?.trim() || process.env.S3_PUBLIC_BASE_URL?.trim()
+        : process.env.R2_PUBLIC_BASE_URL?.trim() || process.env.S3_PUBLIC_BASE_URL?.trim();
+    const base = rawBase?.replace(/\/+$/, '');
     if (base) return `${base}/${params.key}`;
   }
   return `/api/berkas/${params.idMedia}`;
