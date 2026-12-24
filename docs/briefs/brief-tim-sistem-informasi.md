@@ -53,7 +53,7 @@ Setiap kali CMS menyimpan/menghapus peluang di `T_Kompetisi`, CMS dapat memanggi
   ```
 
 ### B. Endpoint Revalidate di Sisi Web Sistem Informasi (Opsional)
-Portal Kompres sudah menyiapkan pemanggil otomatis (`apps/kompres/src/features/kompetisi/revalidate.ts`) setiap kali Kompres menyimpan atau menghapus peluang. Jika tim CMS menyediakan endpoint serupa (mis. `POST https://<DOMAIN_CMS>/api/revalidate` yang memanggil `revalidatePublicPaths()` dan menerima header `Authorization: Bearer <CMS_REVALIDATE_SECRET>`), cukup berikan URL + token tersebut untuk dimasukkan ke `.env` Portal Kompres:
+Portal Kompres sudah menyiapkan pemanggil otomatis (`apps/kompres/src/features/kompetisi/revalidate.ts`) setiap kali Kompres menyimpan atau menghapus peluang. Jika tim CMS menyediakan endpoint serupa (mis. `POST https://<DOMAIN_CMS>/api/revalidate` yang memanggil `revalidatePublicPaths()` dan menerima header `Authorization: Bearer <CMS_REVALIDATE_SECRET>`), cukup berikan URL + token tersebut untuk dimasukkan ke secret Wrangler / `.env` Portal Kompres:
 - `CMS_REVALIDATE_URL=https://<DOMAIN_CMS>/api/revalidate`
 - `CMS_REVALIDATE_SECRET=<token-rahasia>`
 

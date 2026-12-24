@@ -113,10 +113,10 @@
   },
   "stack": {
     "principle": "Samakan dengan web sistem informasi agar kode dan kebiasaan tim bisa dipakai ulang. Versi mengikuti repo sistem informasi (Next.js 16, Prisma 7.10.0).",
-    "runtime": "Node.js di server sendiri (bukan Cloudflare Workers)",
+    "runtime": "Cloudflare Workers (via vinext) sebagai target utama produksi; tetap bisa dijalankan di Node.js untuk pengembangan lokal",
     "framework": "Next.js App Router + TypeScript strict",
     "database": "Turso (libSQL/SQLite) remote, satu database bersama",
-    "orm": "Prisma dengan adapter libsql versi Node (cek nama paket di dokumentasi Prisma 7 sebelum install)",
+    "orm": "Prisma 7.10.1 dengan adapter @prisma/adapter-libsql/web (@libsql/client/web) agar kompatibel di Cloudflare Workers (workerd) dan Node.js",
     "validation": "Zod (satu skema dipakai client dan server)",
     "forms": "react-hook-form + @hookform/resolvers",
     "ui": [
@@ -133,7 +133,7 @@
     "dates": "date-fns + date-fns-tz, semua tampilan waktu WITA",
     "icons": "lucide-react, hanya lewat wrapper src/components/icons, ukuran 20, stroke 1.75",
     "fonts": "next/font (diunduh saat build, di-host sendiri)",
-    "upload": "kompres gambar di browser (browser-image-compression); simpan ke Cloudflare R2 yang SAMA dengan web sistem informasi",
+    "upload": "kompres gambar di browser (browser-image-compression); simpan ke Backblaze B2 (S3-compatible API) atau Cloudflare R2",
     "anti_bot": "Cloudflare Turnstile",
     "testing": [
       "vitest (unit)",
@@ -147,39 +147,39 @@
       "husky + lint-staged"
     ],
     "self_hosting": {
-      "build": "next build dengan output: 'standalone', dibungkus Docker multi-stage",
-      "process": "docker compose dengan restart: unless-stopped (alternatif: PM2)",
-      "reverse_proxy": "Caddy (TLS otomatis)",
+      "build": "vinext build (Cloudflare Workers) sebagai target utama; next build tetap didukung untuk verifikasi dan fallback Node.js/PM2",
+      "process": "Cloudflare Workers (apps/kompres/wrangler.jsonc dengan observability logs+traces); alternatif VPS memakai PM2",
+      "reverse_proxy": "Cloudflare edge TLS (alternatif VPS: Caddy)",
       "env": [
         "TURSO_DATABASE_URL",
         "TURSO_AUTH_TOKEN",
         "APP_ORIGIN",
         "TZ=Asia/Makassar",
         "SESSION_COOKIE_NAME=kompres_session_id",
-        "TURNSTILE_SITE_KEY",
+        "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
         "TURNSTILE_SECRET_KEY",
         "UPLOAD_DIR",
-        "R2_ACCOUNT_ID",
-        "R2_ACCESS_KEY_ID",
-        "R2_SECRET_ACCESS_KEY",
-        "R2_BUCKET",
-        "R2_PUBLIC_BASE_URL",
-        "STORAGE_DRIVER=r2",
-        "R2_BUCKET_PRIVATE",
-        "SMTP_HOST=smtp.gmail.com",
-        "SMTP_PORT=587",
-        "SMTP_USER",
-        "SMTP_PASS",
+        "STORAGE_DRIVER=b2",
+        "B2_ENDPOINT",
+        "B2_REGION",
+        "B2_KEY_ID",
+        "B2_APPLICATION_KEY",
+        "B2_BUCKET",
+        "B2_BUCKET_PRIVATE",
+        "B2_PUBLIC_BASE_URL",
+        "MAIL_DRIVER=resend",
+        "RESEND_API_KEY",
+        "MAIL_FROM_EMAIL",
         "MAIL_FROM_NAME=Kompres PERISAI",
         "MAIL_REPLY_TO",
-        "MAIL_DAILY_CAP=400",
+        "MAIL_DAILY_CAP=90",
         "CRON_SECRET"
       ],
       "backup": "cron harian: turso db shell <db> .dump, simpan 14 hari di luar server; jika STORAGE_DRIVER=local, cadangkan UPLOAD_DIR juga",
-      "rate_limit": "in-memory per proses (satu server). Login 10/menit/IP. Laporan 20/jam/akun. Unggah 30/jam/akun.",
+      "rate_limit": "Workers KV binding RATE_LIMIT_KV via checkRateLimitAsync() (fallback in-memory untuk lokal/Node). Login 10/menit/IP. Laporan 20/jam/akun. Unggah 30/jam/akun.",
       "health": "GET /api/health menjalankan SELECT 1",
-      "domain_note": "Caddy (HTTPS otomatis) dan Turnstile membutuhkan nama domain atau subdomain. Alamat portal belum diputuskan (lihat open_decisions: domain_portal).",
-      "worker": "Pekerja antrean notifikasi berjalan di proses yang sama (interval 30 detik) atau cron yang memanggil route terproteksi CRON_SECRET."
+      "domain_note": "Cloudflare Workers (custom domain/TLS otomatis), Turnstile, dan verifikasi pengirim Resend membutuhkan nama domain/subdomain. Alamat portal belum diputuskan (lihat open_decisions: domain_portal).",
+      "worker": "Cloudflare Cron Triggers (*/5 * * * * di wrangler.jsonc) atau cron eksternal yang memanggil POST /api/cron/notifikasi terproteksi CRON_SECRET."
     },
     "notes": [
       "Optimasi khusus Workers di sistem informasi (WeakMap per ExecutionContext, batchRead pipeline) tidak diperlukan di Node.",
@@ -198,15 +198,14 @@
       "pnpm": "12.29.0 (build script disetujui lewat allowBuilds di pnpm-workspace.yaml)"
     },
     "email": {
-      "transport": "SMTP Gmail organisasi lewat nodemailer",
-      "host": "smtp.gmail.com",
-      "port": "587 (STARTTLS); alternatif 465",
-      "auth": "app password 16 karakter (butuh verifikasi dua langkah). Kode dicabut otomatis jika kata sandi akun diganti.",
-      "limits_note": "Akun Gmail pribadi dibatasi sekitar 500 pesan per hari dan 100 penerima per pesan lewat SMTP (verifikasi angka terbaru di halaman resmi Google). Batas aman aplikasi: MAIL_DAILY_CAP=400.",
-      "sender": "nama tampilan 'Kompres PERISAI'; alamat pengirim = akun Gmail; reply-to = alamat Kompres yang dipantau",
-      "delivery_status": "Status di portal berarti 'diterima server surat', bukan 'sudah diterima orang'. Pantulan yang datang belakangan harus dicek manual di kotak masuk pengirim lalu ditandai di portal.",
-      "swappable": "Pengirim diabstraksi (interface MailSender) agar bisa pindah ke layanan khusus hanya dengan mengubah konfigurasi.",
-      "secrets": "SMTP_* hanya di .env di server; tidak pernah di repo atau spesifikasi"
+      "transport": "Resend HTTP API lewat fetch native (tanpa SMTP TCP / nodemailer di Workers); SMTP Gmail tetap tersedia sebagai fallback Node via MAIL_DRIVER=smtp",
+      "endpoint": "https://api.resend.com/emails",
+      "auth": "RESEND_API_KEY (disimpan sebagai secret Wrangler / env server)",
+      "limits_note": "Paket gratis Resend: 3.000 email/bulan dan 100 email/hari. Batas aman aplikasi: MAIL_DAILY_CAP=90.",
+      "sender": "nama tampilan 'Kompres PERISAI'; alamat pengirim = MAIL_FROM_EMAIL (domain terverifikasi di Resend); reply-to = alamat Kompres yang dipantau",
+      "delivery_status": "Status di portal berarti 'diterima server surat', bukan 'sudah diterima orang'. Pantulan yang datang belakangan harus dicek di dashboard Resend lalu ditandai di portal.",
+      "swappable": "Pengirim diabstraksi (interface MailSender) agar bisa pindah antara Resend dan SMTP hanya dengan mengubah konfigurasi MAIL_DRIVER.",
+      "secrets": "RESEND_API_KEY dan SMTP_* hanya di secret Wrangler / .env server; tidak pernah di repo atau spesifikasi"
     }
   },
   "repo_structure": {
@@ -2026,7 +2025,7 @@
       "teks pengguna di-escape; tidak ada HTML mentah",
       "rahasia hanya di env, tidak pernah di repo",
       "berkas privat hanya lewat route yang memeriksa hak akses",
-      "SMTP_PASS hanya di env",
+      "RESEND_API_KEY dan secret produksi hanya di Wrangler secret / .env server, tidak pernah di repo",
       "tidak ada informasi sensitif di isi email"
     ],
     "testing": {
@@ -2199,7 +2198,8 @@
     },
     {
       "id": "notifikasi",
-      "decision": "Notifikasi lewat email (SMTP Gmail organisasi) dan kotak masuk di portal. WhatsApp menyusul sebagai kanal ketiga."
+      "date": "2026-12-25",
+      "decision": "Notifikasi lewat email (Resend HTTP API; SMTP Gmail hanya sebagai fallback Node via MAIL_DRIVER=smtp) dan kotak masuk di portal. WhatsApp menyusul sebagai kanal ketiga."
     },
     {
       "id": "login",

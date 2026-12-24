@@ -11,7 +11,7 @@ import {
   verifyPassword,
 } from '@perisai/auth';
 import { getDb } from '@perisai/db';
-import { checkRateLimit, getClientIp } from '@/lib/auth/rate-limit';
+import { checkRateLimitAsync, getClientIp } from '@/lib/auth/rate-limit';
 import {
   KOMPRES_ADMIN_ROLE,
   getDefaultHomePath,
@@ -36,7 +36,7 @@ const LOGIN_WINDOW_MS = 60_000;
 
 export async function POST(request: Request) {
   const ip = getClientIp(request);
-  const rate = checkRateLimit(`login:${ip}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
+  const rate = await checkRateLimitAsync(`login:${ip}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
   if (!rate.allowed) {
     return NextResponse.json(
       {

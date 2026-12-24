@@ -1,4 +1,4 @@
-import { PrismaLibSql } from '@prisma/adapter-libsql';
+import { PrismaLibSql } from '@prisma/adapter-libsql/web';
 import { PrismaClient } from './generated/client';
 
 export * from './generated/client';
@@ -9,8 +9,9 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 /**
- * Mengembalikan klien Prisma berbasis adapter libSQL (Turso).
- * Kompatibel dengan Node.js maupun Cloudflare Workers (dengan flag nodejs_compat).
+ * Mengembalikan klien Prisma berbasis adapter libSQL Web/HTTP (Turso).
+ * Memakai `@prisma/adapter-libsql/web` (`@libsql/client/web`) tanpa binary native,
+ * sehingga 100% kompatibel dengan Cloudflare Workers (`workerd`) maupun Node.js.
  */
 export function getDb(): PrismaClient {
   const url = process.env.TURSO_DATABASE_URL?.trim();

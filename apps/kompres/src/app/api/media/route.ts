@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getDb } from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
-import { checkRateLimit } from '@/lib/auth/rate-limit';
+import { checkRateLimitAsync } from '@/lib/auth/rate-limit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
 import {
   buildMediaUrl,
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const rate = checkRateLimit(`upload:${session.idAkun}`, UPLOAD_LIMIT, UPLOAD_WINDOW_MS);
+  const rate = await checkRateLimitAsync(`upload:${session.idAkun}`, UPLOAD_LIMIT, UPLOAD_WINDOW_MS);
   if (!rate.allowed) {
     return NextResponse.json(
       {

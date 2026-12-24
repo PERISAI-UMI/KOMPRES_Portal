@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { getDb, type Prisma } from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
-import { checkRateLimit } from '@/lib/auth/rate-limit';
+import { checkRateLimitAsync } from '@/lib/auth/rate-limit';
 import { getCurrentSession } from '@/lib/auth/session';
 import { syncActiveTreatments } from '@/features/monev/evaluator';
 import {
@@ -171,7 +171,7 @@ export async function createParticipation(
     return { ok: false, error: 'Akun ini tidak memiliki izin membuat laporan lomba.' };
   }
 
-  const rate = checkRateLimit(`report:${session.idAkun}`, REPORT_LIMIT, REPORT_WINDOW_MS);
+  const rate = await checkRateLimitAsync(`report:${session.idAkun}`, REPORT_LIMIT, REPORT_WINDOW_MS);
   if (!rate.allowed) {
     return {
       ok: false,
@@ -461,7 +461,7 @@ export async function addStage(
     return { ok: false, error: 'Akun ini tidak memiliki izin menambahkan tahap lomba.' };
   }
 
-  const rate = checkRateLimit(`report:${session.idAkun}`, REPORT_LIMIT, REPORT_WINDOW_MS);
+  const rate = await checkRateLimitAsync(`report:${session.idAkun}`, REPORT_LIMIT, REPORT_WINDOW_MS);
   if (!rate.allowed) {
     return {
       ok: false,
