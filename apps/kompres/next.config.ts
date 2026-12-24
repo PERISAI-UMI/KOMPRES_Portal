@@ -1,6 +1,8 @@
 import path from 'node:path';
-import { loadEnvConfig } from '@next/env';
+import nextEnv from '@next/env';
 import type { NextConfig } from 'next';
+
+const { loadEnvConfig } = nextEnv;
 
 // Di monorepo, Next hanya membaca .env di folder app. Muat juga .env di root repo
 // supaya satu berkas .env dipakai bersama (Next, Prisma CLI, skrip DB).

@@ -20,7 +20,7 @@
     "MAIL_DRIVER": "resend",
     "MAIL_FROM_NAME": "Kompres PERISAI",
     "MAIL_DAILY_CAP": "90"
-  }
+  },
   // Secret wajib dipasang lewat `npx wrangler secret put <NAMA>`:
   // - TURSO_DATABASE_URL
   // - TURSO_AUTH_TOKEN
@@ -38,4 +38,16 @@
   // - MAIL_FROM_EMAIL
   // - MAIL_REPLY_TO (opsional)
   // - CRON_SECRET
+  "main": "vinext/server/fetch-handler",
+  "assets": {
+    "directory": "dist/client",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/*",
+      "!/_next/static/*",
+      "!/*/_next/static/*"
+    ]
+  }
 }

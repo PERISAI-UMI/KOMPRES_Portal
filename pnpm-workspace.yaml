@@ -9,5 +9,6 @@ allowBuilds:
   esbuild: true
   prisma: true
   skills: false
+  workerd: true
 minimumReleaseAgeExclude:
   - nodemailer@10.6.7
