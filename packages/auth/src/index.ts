@@ -1,3 +1,5 @@
+import bcrypt from 'bcryptjs';
+
 export const APP_SCOPE = 'kompres' as const;
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const DEFAULT_SESSION_COOKIE = 'kompres_session_id';
@@ -96,10 +98,11 @@ export interface PasswordVerifyResult {
 }
 
 /**
- * Mendukung 3 format hash sesuai spesifikasi auth_rbac.login:
- * 1. pbkdf2$10000$sha256$<saltHex>:<keyHex> (baru)
- * 2. <saltHex>:<keyHex> (legacy PBKDF2)
- * 3. SHA-256 64 karakter hex (legacy)
+ * Mendukung 4 format hash:
+ * 1. bcrypt ($2a$ / $2b$ / $2y$) — dipakai Portal PSDM & CMS pada DB bersama (tanpa rehash)
+ * 2. pbkdf2$10000$sha256$<saltHex>:<keyHex> (format Kompres)
+ * 3. <saltHex>:<keyHex> (legacy PBKDF2)
+ * 4. SHA-256 64 karakter hex (legacy)
  */
 export async function verifyPassword(
   password: string,
@@ -107,6 +110,13 @@ export async function verifyPassword(
 ): Promise<PasswordVerifyResult> {
   const hash = storedHash.trim();
   if (!hash || !password) return { valid: false, needsRehash: false };
+
+  // 0. Format bcrypt ($2a$, $2b$, $2y$) — jangan di-rehash agar tetap kompatibel dengan PSDM/CMS
+  if (/^\$2[aby]\$\d{2}\$/.test(hash)) {
+    const normalizedHash = hash.startsWith('$2y$') ? `$2a$${hash.slice(4)}` : hash;
+    const valid = await bcrypt.compare(password, normalizedHash);
+    return { valid, needsRehash: false };
+  }
 
   // 1. Format baru: pbkdf2$<iter>$sha256$<salt>:<key>
   if (hash.startsWith('pbkdf2$')) {
