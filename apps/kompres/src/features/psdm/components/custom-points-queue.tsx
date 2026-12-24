@@ -4,12 +4,15 @@ import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
+  Alert,
   BottomSheet,
   Button,
   EmptyState,
   FormField,
   Input,
+  Pagination,
   Textarea,
+  paginateItems,
 } from '@/components/ui';
 import { STAGE_SHORT_LABELS } from '@/features/partisipasi/schema';
 import { formatIsoDateId, formatWitaDate } from '@/lib/time';
@@ -28,6 +31,11 @@ export function CustomPointsQueue({ pending, recentDecisions }: CustomPointsQueu
   const [alasan, setAlasan] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [pendingPage, setPendingPage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
+
+  const pagedPending = paginateItems(pending, pendingPage, 10);
+  const pagedHistory = paginateItems(recentDecisions, historyPage, 10);
 
   const poinId = useId();
   const alasanId = useId();
@@ -60,6 +68,7 @@ export function CustomPointsQueue({ pending, recentDecisions }: CustomPointsQueu
 
       if (!res.ok) {
         setError(res.error);
+        toast.error(res.error);
         return;
       }
 
@@ -70,6 +79,10 @@ export function CustomPointsQueue({ pending, recentDecisions }: CustomPointsQueu
       );
       setSelected(null);
       router.refresh();
+    } catch {
+      const msg = 'Gagal menetapkan poin karena gangguan koneksi.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsPending(false);
     }
@@ -93,8 +106,9 @@ export function CustomPointsQueue({ pending, recentDecisions }: CustomPointsQueu
         {pending.length === 0 ? (
           <EmptyState message="Tidak ada capaian khusus yang menunggu penetapan poin PSDM saat ini." />
         ) : (
-          <ul className="space-y-3">
-            {pending.map((stage) => {
+          <div className="space-y-4">
+            <ul className="space-y-3">
+              {pagedPending.items.map((stage) => {
               const eligibleCount = stage.members.filter((m) => m.id_perisai !== null).length;
               return (
                 <li
@@ -139,19 +153,32 @@ export function CustomPointsQueue({ pending, recentDecisions }: CustomPointsQueu
                 </li>
               );
             })}
-          </ul>
+            </ul>
+            <Pagination
+              page={pagedPending.page}
+              totalPages={pagedPending.totalPages}
+              totalItems={pagedPending.total}
+              pageSize={10}
+              itemLabel="antrean penetapan"
+              ariaLabel="Navigasi halaman antrean penetapan poin"
+              onPageChange={setPendingPage}
+            />
+          </div>
         )}
       </section>
 
       {/* Riwayat penetapan terbaru */}
       <section aria-label="Riwayat penetapan poin PSDM" className="space-y-3">
-        <h2 className="font-display text-base font-bold text-text">Riwayat penetapan terbaru</h2>
+        <h2 className="font-display text-base font-bold text-text">
+          Riwayat penetapan terbaru ({recentDecisions.length})
+        </h2>
 
         {recentDecisions.length === 0 ? (
           <EmptyState message="Belum ada riwayat penetapan poin khusus oleh PSDM." />
         ) : (
-          <ul className="divide-y divide-border rounded-surface border border-border bg-surface-1 px-5 py-2">
-            {recentDecisions.map((item) => (
+          <div className="space-y-4">
+            <ul className="divide-y divide-border rounded-surface border border-border bg-surface-1 px-5 py-2">
+              {pagedHistory.items.map((item) => (
               <li
                 key={item.id_poin}
                 className="flex items-center justify-between gap-4 py-3.5"
@@ -171,7 +198,17 @@ export function CustomPointsQueue({ pending, recentDecisions }: CustomPointsQueu
                 </span>
               </li>
             ))}
-          </ul>
+            </ul>
+            <Pagination
+              page={pagedHistory.page}
+              totalPages={pagedHistory.totalPages}
+              totalItems={pagedHistory.total}
+              pageSize={10}
+              itemLabel="riwayat penetapan"
+              ariaLabel="Navigasi halaman riwayat penetapan poin"
+              onPageChange={setHistoryPage}
+            />
+          </div>
         )}
       </section>
 
@@ -191,12 +228,9 @@ export function CustomPointsQueue({ pending, recentDecisions }: CustomPointsQueu
         {selected ? (
           <form onSubmit={handleSubmit} className="space-y-4">
             {error ? (
-              <div
-                role="alert"
-                className="rounded-control border border-danger bg-surface-2 px-3.5 py-2.5 text-sm text-danger"
-              >
+              <Alert variant="danger" title="Gagal menetapkan poin" onDismiss={() => setError(null)}>
                 {error}
-              </div>
+              </Alert>
             ) : null}
 
             <FormField

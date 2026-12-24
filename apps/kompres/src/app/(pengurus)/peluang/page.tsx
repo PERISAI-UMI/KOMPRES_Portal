@@ -3,6 +3,7 @@ import {
   EmptyState,
   LombaRow,
   PageHeader,
+  Pagination,
   buttonVariants,
 } from '@/components/ui';
 import { OpportunityFilters } from '@/features/kompetisi/components/opportunity-filters';
@@ -115,38 +116,15 @@ export default async function PeluangPage({
             })}
           </div>
 
-          {result.totalPages > 1 ? (
-            <nav
-              aria-label="Navigasi halaman peluang"
-              className="flex items-center justify-between gap-3 pt-2"
-            >
-              {result.page > 1 ? (
-                <Link
-                  href={buildPageHref(sp, result.page - 1)}
-                  className={buttonVariants({ variant: 'secondary', size: 'md' })}
-                >
-                  Sebelumnya
-                </Link>
-              ) : (
-                <span />
-              )}
-
-              <p className="text-xs text-muted tabular-nums">
-                Halaman {result.page} dari {result.totalPages}
-              </p>
-
-              {result.page < result.totalPages ? (
-                <Link
-                  href={buildPageHref(sp, result.page + 1)}
-                  className={buttonVariants({ variant: 'secondary', size: 'md' })}
-                >
-                  Berikutnya
-                </Link>
-              ) : (
-                <span />
-              )}
-            </nav>
-          ) : null}
+          <Pagination
+            page={result.page}
+            totalPages={result.totalPages}
+            totalItems={result.total}
+            pageSize={10}
+            itemLabel="peluang"
+            ariaLabel="Navigasi halaman peluang"
+            getPageHref={(p) => buildPageHref(sp, p)}
+          />
         </section>
       )}
     </main>

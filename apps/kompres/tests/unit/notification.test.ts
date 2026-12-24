@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_MAIL_DAILY_CAP,
   IMPORTANT_MAIL_RESERVE,
   canSendEmailNow,
   computeRetryDelaySeconds,
@@ -14,12 +15,12 @@ import {
 } from '@/lib/mail/template';
 
 describe('Aturan notifikasi outbox, batas harian, dan template email (1H)', () => {
-  it('pesan massal (prioritas >= 3) berhenti saat mendekati MAIL_DAILY_CAP, tetapi prioritas 1-2 tetap terkirim', () => {
+  it('pesan massal (prioritas >= 3) berhenti saat mendekati MAIL_DAILY_CAP (default 90 Resend), tetapi prioritas 1-2 tetap terkirim', () => {
     const noonWita = Math.floor(Date.parse('2026-12-20T12:00:00+08:00') / 1000);
-    const cap = 400;
-    const nearCap = cap - IMPORTANT_MAIL_RESERVE; // 360
+    const cap = DEFAULT_MAIL_DAILY_CAP; // 90
+    const nearCap = cap - IMPORTANT_MAIL_RESERVE; // 50
 
-    // Pesan massal ditahan pada 360/400
+    // Pesan massal ditahan pada 50/90
     expect(
       canSendEmailNow({
         prioritas: 5,
@@ -29,7 +30,7 @@ describe('Aturan notifikasi outbox, batas harian, dan template email (1H)', () =
       }),
     ).toEqual({ send: false, reason: 'mass_mail_throttled' });
 
-    // Notifikasi penting (prioritas 1) tetap boleh terkirim pada 360/400
+    // Notifikasi penting (prioritas 1) tetap boleh terkirim pada 50/90
     expect(
       canSendEmailNow({
         prioritas: 1,
@@ -39,7 +40,7 @@ describe('Aturan notifikasi outbox, batas harian, dan template email (1H)', () =
       }),
     ).toEqual({ send: true });
 
-    // Semua email berhenti pada 400/400
+    // Semua email berhenti pada 90/90
     expect(
       canSendEmailNow({
         prioritas: 1,

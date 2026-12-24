@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { IconCalendar, IconPlus, IconUsers } from '@/components/icons';
-import { Button, Input, Select, Textarea } from '@/components/ui';
+import { Alert, Button, Input, Pagination, Select, Textarea, paginateItems } from '@/components/ui';
 import {
   createMentoringSession,
   createMentoringTask,
@@ -41,6 +41,12 @@ export function AdminMentoringManager({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<'permintaan' | 'mentor'>('permintaan');
+  const [reqPage, setReqPage] = useState(1);
+  const [mentorPage, setMentorPage] = useState(1);
+  const [actionAlert, setActionAlert] = useState<{
+    variant: 'danger' | 'success';
+    message: string;
+  } | null>(null);
 
   // Form mentor baru (M_Mentor tanpa akun portal)
   const [namaMentor, setNamaMentor] = useState('');
@@ -69,7 +75,7 @@ export function AdminMentoringManager({
   );
 
   // State tambah sesi & PR
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const [todayYmd] = useState(() => new Date().toISOString().slice(0, 10));
   const [openSessionFormId, setOpenSessionFormId] = useState<number | null>(null);
   const [sesiDate, setSesiDate] = useState(todayYmd);
   const [sesiTime, setSesiTime] = useState('19:30');
@@ -83,126 +89,180 @@ export function AdminMentoringManager({
   const [taskTenggat, setTaskTenggat] = useState(todayYmd);
 
   const activeMentors = mentors.filter((m) => m.is_active);
+  const pagedRequests = paginateItems(requests, reqPage, 10);
+  const pagedMentors = paginateItems(mentors, mentorPage, 10);
 
   function handleAddMentor(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await saveMentor({
-        id_perisai: tipeMentor === 'pengurus' ? idPerisaiMentor : '',
-        nama_mentor: namaMentor,
-        tipe: tipeMentor,
-        bidang_keahlian: bidangKeahlian,
-        instansi_atau_gen: instansiGen,
-        email: emailMentor,
-        no_wa: noWaMentor,
-        is_active: true,
-        catatan: catatanMentor,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await saveMentor({
+          id_perisai: tipeMentor === 'pengurus' ? idPerisaiMentor : '',
+          nama_mentor: namaMentor,
+          tipe: tipeMentor,
+          bidang_keahlian: bidangKeahlian,
+          instansi_atau_gen: instansiGen,
+          email: emailMentor,
+          no_wa: noWaMentor,
+          is_active: true,
+          catatan: catatanMentor,
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const msg = 'Mentor ditambahkan ke direktori.';
+        setActionAlert({ variant: 'success', message: msg });
+        toast.success(msg);
+        setNamaMentor('');
+        setBidangKeahlian('');
+        setInstansiGen('');
+        setEmailMentor('');
+        setNoWaMentor('');
+        setCatatanMentor('');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menyimpan data mentor.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('Mentor ditambahkan ke direktori.');
-      setNamaMentor('');
-      setBidangKeahlian('');
-      setInstansiGen('');
-      setEmailMentor('');
-      setNoWaMentor('');
-      setCatatanMentor('');
-      router.refresh();
     });
   }
 
   function handleToggleMentorActive(mentor: MentorDirectoryItem) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await saveMentor({
-        id_mentor: mentor.id_mentor,
-        id_perisai: mentor.id_perisai,
-        nama_mentor: mentor.nama_mentor,
-        tipe: mentor.tipe,
-        bidang_keahlian: mentor.bidang_keahlian,
-        instansi_atau_gen: mentor.instansi_atau_gen,
-        email: mentor.email,
-        no_wa: mentor.no_wa,
-        is_active: !mentor.is_active,
-        catatan: mentor.catatan,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await saveMentor({
+          id_mentor: mentor.id_mentor,
+          id_perisai: mentor.id_perisai,
+          nama_mentor: mentor.nama_mentor,
+          tipe: mentor.tipe,
+          bidang_keahlian: mentor.bidang_keahlian,
+          instansi_atau_gen: mentor.instansi_atau_gen,
+          email: mentor.email,
+          no_wa: mentor.no_wa,
+          is_active: !mentor.is_active,
+          catatan: mentor.catatan,
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        toast.success(mentor.is_active ? 'Mentor dinonaktifkan.' : 'Mentor diaktifkan kembali.');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal memperbarui status mentor.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success(
-        mentor.is_active ? 'Mentor dinonaktifkan.' : 'Mentor diaktifkan kembali.',
-      );
-      router.refresh();
     });
   }
 
   function handleSaveAssignment(idPendampingan: number) {
     const draft = assignDrafts[idPendampingan];
     if (!draft) return;
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await updateMentoringAssignment({
-        id_pendampingan: idPendampingan,
-        id_mentor: draft.mentorId ? Number(draft.mentorId) : null,
-        status: draft.status,
-        catatan_kompres: draft.catatan,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await updateMentoringAssignment({
+          id_pendampingan: idPendampingan,
+          id_mentor: draft.mentorId ? Number(draft.mentorId) : null,
+          status: draft.status,
+          catatan_kompres: draft.catatan,
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const msg = 'Penugasan mentor dan status pendampingan disimpan.';
+        setActionAlert({ variant: 'success', message: msg });
+        toast.success(msg);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menyimpan penugasan mentor.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('Penugasan mentor dan status pendampingan disimpan.');
-      router.refresh();
     });
   }
 
   function handleAddSession(req: MentoringRequestItem) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await createMentoringSession({
-        id_pendampingan: req.id_pendampingan,
-        pertemuan_ke: req.sessions.length + 1,
-        tanggal_date: sesiDate,
-        jam_hm: sesiTime,
-        mode: sesiMode,
-        lokasi_atau_tautan: sesiLokasi,
-        ringkasan: sesiRingkasan,
-        status: 'terjadwal',
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await createMentoringSession({
+          id_pendampingan: req.id_pendampingan,
+          pertemuan_ke: req.sessions.length + 1,
+          tanggal_date: sesiDate,
+          jam_hm: sesiTime,
+          mode: sesiMode,
+          lokasi_atau_tautan: sesiLokasi,
+          ringkasan: sesiRingkasan,
+          status: 'terjadwal',
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        toast.success('Sesi pertemuan ditambahkan.');
+        setOpenSessionFormId(null);
+        setSesiLokasi('');
+        setSesiRingkasan('');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menambahkan sesi pertemuan.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('Sesi pertemuan ditambahkan.');
-      setOpenSessionFormId(null);
-      setSesiLokasi('');
-      setSesiRingkasan('');
-      router.refresh();
     });
   }
 
   function handleAddTask(idSesiPendampingan: number) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await createMentoringTask({
-        id_sesi_pendampingan: idSesiPendampingan,
-        judul_tugas: taskJudul,
-        deskripsi: taskDeskripsi,
-        tenggat: taskTenggat,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await createMentoringTask({
+          id_sesi_pendampingan: idSesiPendampingan,
+          judul_tugas: taskJudul,
+          deskripsi: taskDeskripsi,
+          tenggat: taskTenggat,
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        toast.success('PR sesi mentoring ditambahkan.');
+        setOpenTaskSessionId(null);
+        setTaskJudul('');
+        setTaskDeskripsi('');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menambahkan PR mentoring.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('PR sesi mentoring ditambahkan.');
-      setOpenTaskSessionId(null);
-      setTaskJudul('');
-      setTaskDeskripsi('');
-      router.refresh();
     });
   }
 
   return (
     <div className="space-y-6">
+      {actionAlert ? (
+        <Alert
+          variant={actionAlert.variant}
+          title={actionAlert.variant === 'danger' ? 'Aksi gagal' : 'Berhasil'}
+          onDismiss={() => setActionAlert(null)}
+        >
+          {actionAlert.message}
+        </Alert>
+      ) : null}
+
       {/* Tab switcher */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <button
@@ -378,13 +438,13 @@ export function AdminMentoringManager({
           </form>
 
           <div className="divide-y divide-border rounded-surface border border-border bg-surface-1">
-            {mentors.length === 0 ? (
+            {pagedMentors.items.length === 0 ? (
               <div className="flex items-center gap-3 p-6 text-sm text-muted">
                 <IconUsers size={18} />
                 <span>Belum ada mentor tercatat di direktori.</span>
               </div>
             ) : (
-              mentors.map((mentor) => (
+              pagedMentors.items.map((mentor) => (
                 <div
                   key={mentor.id_mentor}
                   className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -427,15 +487,25 @@ export function AdminMentoringManager({
               ))
             )}
           </div>
+
+          <Pagination
+            page={pagedMentors.page}
+            totalPages={pagedMentors.totalPages}
+            totalItems={pagedMentors.total}
+            pageSize={10}
+            itemLabel="mentor"
+            ariaLabel="Navigasi halaman direktori mentor"
+            onPageChange={setMentorPage}
+          />
         </div>
       ) : (
         <div className="space-y-4">
-          {requests.length === 0 ? (
+          {pagedRequests.items.length === 0 ? (
             <div className="rounded-surface border border-border bg-surface-1 p-6 text-sm text-muted">
               Belum ada permintaan pendampingan pada periode ini.
             </div>
           ) : (
-            requests.map((req) => {
+            pagedRequests.items.map((req) => {
               const draft = assignDrafts[req.id_pendampingan] ?? {
                 mentorId: req.id_mentor ? String(req.id_mentor) : '',
                 status: req.status,
@@ -789,6 +859,16 @@ export function AdminMentoringManager({
               );
             })
           )}
+
+          <Pagination
+            page={pagedRequests.page}
+            totalPages={pagedRequests.totalPages}
+            totalItems={pagedRequests.total}
+            pageSize={10}
+            itemLabel="permintaan pendampingan"
+            ariaLabel="Navigasi halaman permintaan pendampingan"
+            onPageChange={setReqPage}
+          />
         </div>
       )}
     </div>

@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { IconPlus, IconTrash, IconUsers } from '@/components/icons';
-import { Button, Input, Select } from '@/components/ui';
+import { Alert, Button, Input, Pagination, Select, paginateItems } from '@/components/ui';
 import { deletePjAssignment, savePjAssignment } from '@/features/pj/actions';
 import { TRISULA_PRESETS } from '@/features/pj/schema';
 
@@ -37,36 +37,61 @@ export function PjManager({ assignments, departments, members, canManage }: PjMa
   );
   const [trisula, setTrisula] = useState<string>(TRISULA_PRESETS[0]);
   const [catatan, setCatatan] = useState('');
+  const [page, setPage] = useState(1);
+  const [actionAlert, setActionAlert] = useState<{
+    variant: 'danger' | 'success';
+    message: string;
+  } | null>(null);
+
+  const pagedAssignments = paginateItems(assignments, page, 10);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await savePjAssignment({
-        id_perisai: idPerisai,
-        target_type: targetType,
-        id_departemen: targetType === 'departemen' ? Number(idDepartemen) : null,
-        trisula: targetType === 'trisula' ? trisula : '',
-        catatan,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await savePjAssignment({
+          id_perisai: idPerisai,
+          target_type: targetType,
+          id_departemen: targetType === 'departemen' ? Number(idDepartemen) : null,
+          trisula: targetType === 'trisula' ? trisula : '',
+          catatan,
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const okMsg = 'Penugasan PJ departemen berhasil disimpan.';
+        setActionAlert({ variant: 'success', message: okMsg });
+        toast.success(okMsg);
+        setCatatan('');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menyimpan penugasan PJ. Periksa koneksi lalu coba lagi.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('Penugasan PJ departemen berhasil disimpan.');
-      setCatatan('');
-      router.refresh();
     });
   }
 
   function handleDelete(idPj: number) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await deletePjAssignment(idPj);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await deletePjAssignment(idPj);
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        toast.success('Penugasan PJ dihapus.');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menghapus penugasan PJ.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('Penugasan PJ dihapus.');
-      router.refresh();
     });
   }
 
@@ -77,6 +102,16 @@ export function PjManager({ assignments, departments, members, canManage }: PjMa
 
   return (
     <div className="space-y-6">
+      {actionAlert ? (
+        <Alert
+          variant={actionAlert.variant}
+          title={actionAlert.variant === 'danger' ? 'Aksi gagal' : 'Berhasil'}
+          onDismiss={() => setActionAlert(null)}
+        >
+          {actionAlert.message}
+        </Alert>
+      ) : null}
+
       {canManage ? (
         <form
           onSubmit={handleSubmit}
@@ -195,13 +230,13 @@ export function PjManager({ assignments, departments, members, canManage }: PjMa
         </h2>
 
         <div className="divide-y divide-border rounded-surface border border-border bg-surface-1">
-          {assignments.length === 0 ? (
+          {pagedAssignments.items.length === 0 ? (
             <div className="flex items-center gap-3 p-6 text-sm text-muted">
               <IconUsers size={18} />
               <span>Belum ada penugasan PJ departemen pada periode ini.</span>
             </div>
           ) : (
-            assignments.map((item) => (
+            pagedAssignments.items.map((item) => (
               <div
                 key={item.id_pj}
                 className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -244,6 +279,16 @@ export function PjManager({ assignments, departments, members, canManage }: PjMa
             ))
           )}
         </div>
+
+        <Pagination
+          page={pagedAssignments.page}
+          totalPages={pagedAssignments.totalPages}
+          totalItems={pagedAssignments.total}
+          pageSize={10}
+          itemLabel="penugasan PJ"
+          ariaLabel="Navigasi halaman daftar PJ"
+          onPageChange={setPage}
+        />
       </section>
     </div>
   );

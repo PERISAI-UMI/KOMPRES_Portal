@@ -4,6 +4,7 @@ import {
   EmptyState,
   LombaRow,
   PageHeader,
+  Pagination,
   buttonVariants,
 } from '@/components/ui';
 import { listMyParticipations } from '@/features/partisipasi/queries';
@@ -69,38 +70,15 @@ export default async function LombaSayaPage({
             ))}
           </div>
 
-          {result.totalPages > 1 ? (
-            <nav
-              aria-label="Navigasi halaman lomba saya"
-              className="flex items-center justify-between gap-3 pt-2"
-            >
-              {result.page > 1 ? (
-                <Link
-                  href={result.page - 1 === 1 ? '/lomba-saya' : `/lomba-saya?halaman=${result.page - 1}`}
-                  className={buttonVariants({ variant: 'secondary', size: 'md' })}
-                >
-                  Sebelumnya
-                </Link>
-              ) : (
-                <span />
-              )}
-
-              <p className="text-xs text-muted tabular-nums">
-                Halaman {result.page} dari {result.totalPages}
-              </p>
-
-              {result.page < result.totalPages ? (
-                <Link
-                  href={`/lomba-saya?halaman=${result.page + 1}`}
-                  className={buttonVariants({ variant: 'secondary', size: 'md' })}
-                >
-                  Berikutnya
-                </Link>
-              ) : (
-                <span />
-              )}
-            </nav>
-          ) : null}
+          <Pagination
+            page={result.page}
+            totalPages={result.totalPages}
+            totalItems={result.total}
+            pageSize={10}
+            itemLabel="lomba"
+            ariaLabel="Navigasi halaman lomba saya"
+            getPageHref={(p) => (p <= 1 ? '/lomba-saya' : `/lomba-saya?halaman=${p}`)}
+          />
         </section>
       )}
     </main>

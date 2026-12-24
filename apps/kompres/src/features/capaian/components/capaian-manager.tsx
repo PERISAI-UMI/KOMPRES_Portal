@@ -5,13 +5,16 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { IconCheck, IconClock, IconPencil, IconPlus } from '@/components/icons';
 import {
+  Alert,
   BottomSheet,
   Button,
   EmptyState,
   FormField,
   Input,
   PageHeader,
+  Pagination,
   Select,
+  paginateItems,
 } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { formatWitaDate } from '@/lib/time';
@@ -49,6 +52,7 @@ export function CapaianManager({ items }: CapaianManagerProps) {
   const [isPending, startTransition] = useTransition();
   const [stageFilter, setStageFilter] = useState<'semua' | CapaianStage>('semua');
   const [showAllScope, setShowAllScope] = useState(false);
+  const [page, setPage] = useState(1);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -81,6 +85,7 @@ export function CapaianManager({ items }: CapaianManagerProps) {
     if (!showAllScope && (item.is_v1 !== 1 || item.is_active !== 1)) return false;
     return true;
   });
+  const pagedItems = paginateItems(filteredItems, page, 10);
 
   function openCreate() {
     setFormError(null);
@@ -151,6 +156,7 @@ export function CapaianManager({ items }: CapaianManagerProps) {
 
       if (!res.ok) {
         setFormError(res.error);
+        toast.error(res.error);
         return;
       }
 
@@ -227,7 +233,10 @@ export function CapaianManager({ items }: CapaianManagerProps) {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setStageFilter(stage)}
+                onClick={() => {
+                  setStageFilter(stage);
+                  setPage(1);
+                }}
                 className={cn(
                   'min-h-11 rounded-control border px-3.5 text-sm font-bold transition-colors duration-150',
                   active
@@ -245,7 +254,10 @@ export function CapaianManager({ items }: CapaianManagerProps) {
           <input
             type="checkbox"
             checked={showAllScope}
-            onChange={(e) => setShowAllScope(e.target.checked)}
+            onChange={(e) => {
+              setShowAllScope(e.target.checked);
+              setPage(1);
+            }}
             className="h-4 w-4 accent-accent"
           />
           <span>Tampilkan non-lomba dan nonaktif</span>
@@ -259,8 +271,9 @@ export function CapaianManager({ items }: CapaianManagerProps) {
           onAction={openCreate}
         />
       ) : (
-        <ul className="divide-y divide-border border-y border-border">
-          {filteredItems.map((item) => {
+        <div className="space-y-4">
+          <ul className="divide-y divide-border border-y border-border">
+            {pagedItems.items.map((item) => {
             const isActive = item.is_active === 1;
             const isV1 = item.is_v1 === 1;
 
@@ -347,7 +360,18 @@ export function CapaianManager({ items }: CapaianManagerProps) {
               </li>
             );
           })}
-        </ul>
+          </ul>
+
+          <Pagination
+            page={pagedItems.page}
+            totalPages={pagedItems.totalPages}
+            totalItems={pagedItems.total}
+            pageSize={10}
+            itemLabel="capaian"
+            ariaLabel="Navigasi halaman katalog capaian"
+            onPageChange={setPage}
+          />
+        </div>
       )}
 
       <BottomSheet
@@ -358,12 +382,9 @@ export function CapaianManager({ items }: CapaianManagerProps) {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError ? (
-            <div
-              role="alert"
-              className="rounded-control border border-danger bg-surface-1 px-4 py-3 text-sm text-danger"
-            >
+            <Alert variant="danger" title="Gagal menyimpan capaian" onDismiss={() => setFormError(null)}>
               {formError}
-            </div>
+            </Alert>
           ) : null}
 
           <FormField

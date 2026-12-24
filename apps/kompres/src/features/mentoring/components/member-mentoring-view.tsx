@@ -10,7 +10,7 @@ import {
   IconExternalLink,
   IconPlus,
 } from '@/components/icons';
-import { Button, Input, Select, Textarea } from '@/components/ui';
+import { Alert, Button, Input, Pagination, Select, Textarea, paginateItems } from '@/components/ui';
 import {
   createMentoringRequest,
   updateMentoringTaskProgress,
@@ -55,6 +55,13 @@ export function MemberMentoringView({
   const [linkDraft, setLinkDraft] = useState('');
   const [catatan, setCatatan] = useState('');
   const [taskLinks, setTaskLinks] = useState<Record<number, string>>({});
+  const [page, setPage] = useState(1);
+  const [actionAlert, setActionAlert] = useState<{
+    variant: 'danger' | 'warning' | 'success';
+    message: string;
+  } | null>(null);
+
+  const pagedRequests = paginateItems(requests, page, 10);
 
   const sopWarning = targetSubmit
     ? checkSopH14Warning(targetSubmit, nowEpoch)
@@ -62,53 +69,88 @@ export function MemberMentoringView({
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await createMentoringRequest({
-        jenis,
-        judul_lomba: judulLomba,
-        id_kategori: idKategori ? Number(idKategori) : null,
-        id_partisipasi: idPartisipasi ? Number(idPartisipasi) : null,
-        target_submit: targetSubmit,
-        link_draft_karya: linkDraft,
-        catatan_pengaju: catatan,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await createMentoringRequest({
+          jenis,
+          judul_lomba: judulLomba,
+          id_kategori: idKategori ? Number(idKategori) : null,
+          id_partisipasi: idPartisipasi ? Number(idPartisipasi) : null,
+          target_submit: targetSubmit,
+          link_draft_karya: linkDraft,
+          catatan_pengaju: catatan,
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        if (res.data.isLate) {
+          const msg =
+            'Permintaan terkirim dengan catatan melewati H-14 SOP. Kompres akan meninjau ketersediaan mentor.';
+          setActionAlert({ variant: 'warning', message: msg });
+          toast.warning(msg);
+        } else {
+          const msg = 'Permintaan mentor terkirim. Kompres akan menjadwalkan pendampingan.';
+          setActionAlert({ variant: 'success', message: msg });
+          toast.success(msg);
+        }
+        setJudulLomba('');
+        setLinkDraft('');
+        setCatatan('');
+        setShowForm(false);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal mengirim permintaan mentor. Periksa koneksi lalu coba lagi.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      if (res.data.isLate) {
-        toast.warning(
-          'Permintaan terkirim dengan catatan melewati H-14 SOP. Kompres akan meninjau ketersediaan mentor.',
-        );
-      } else {
-        toast.success('Permintaan mentor terkirim. Kompres akan menjadwalkan pendampingan.');
-      }
-      setJudulLomba('');
-      setLinkDraft('');
-      setCatatan('');
-      setShowForm(false);
-      router.refresh();
     });
   }
 
   function handleUpdateTask(idTugas: number, status: TugasStatus) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await updateMentoringTaskProgress({
-        id_tugas: idTugas,
-        status,
-        link_hasil: taskLinks[idTugas] ?? '',
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await updateMentoringTaskProgress({
+          id_tugas: idTugas,
+          status,
+          link_hasil: taskLinks[idTugas] ?? '',
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        toast.success(`Status PR diubah menjadi ${TUGAS_STATUS_LABELS[status]}.`);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal memperbarui status PR.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success(`Status PR diubah menjadi ${TUGAS_STATUS_LABELS[status]}.`);
-      router.refresh();
     });
   }
 
   return (
     <div className="space-y-6">
+      {actionAlert ? (
+        <Alert
+          variant={actionAlert.variant}
+          title={
+            actionAlert.variant === 'danger'
+              ? 'Pengajuan gagal'
+              : actionAlert.variant === 'warning'
+                ? 'Terkirim dengan catatan SOP'
+                : 'Berhasil'
+          }
+          onDismiss={() => setActionAlert(null)}
+        >
+          {actionAlert.message}
+        </Alert>
+      ) : null}
+
       <div className="flex justify-end">
         <Button
           type="button"
@@ -270,12 +312,12 @@ export function MemberMentoringView({
           Riwayat pendampingan Anda ({requests.length})
         </h2>
 
-        {requests.length === 0 ? (
+        {pagedRequests.items.length === 0 ? (
           <div className="rounded-surface border border-border bg-surface-1 p-6 text-sm text-muted">
             Belum ada permintaan mentor. Ajukan permintaan minimal 14 hari sebelum tenggat submit.
           </div>
         ) : (
-          requests.map((req) => (
+          pagedRequests.items.map((req) => (
             <article
               key={req.id_pendampingan}
               className="space-y-4 rounded-surface border border-border bg-surface-1 p-5"
@@ -451,6 +493,16 @@ export function MemberMentoringView({
             </article>
           ))
         )}
+
+        <Pagination
+          page={pagedRequests.page}
+          totalPages={pagedRequests.totalPages}
+          totalItems={pagedRequests.total}
+          pageSize={10}
+          itemLabel="permintaan mentoring"
+          ariaLabel="Navigasi halaman riwayat pendampingan"
+          onPageChange={setPage}
+        />
       </section>
     </div>
   );

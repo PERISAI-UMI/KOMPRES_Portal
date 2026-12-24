@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { IconClock, IconShieldAlert } from '@/components/icons';
-import { Button, Input, Select } from '@/components/ui';
+import { Alert, Button, Input, Pagination, Select, paginateItems } from '@/components/ui';
 import {
   generateRaporMerahForSession,
   runTreatmentEvaluationNow,
@@ -61,6 +61,11 @@ export function RaporMerahManager({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [filterHasil, setFilterHasil] = useState<'semua' | TreatmentHasil>('semua');
+  const [page, setPage] = useState(1);
+  const [actionAlert, setActionAlert] = useState<{
+    variant: 'danger' | 'success';
+    message: string;
+  } | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState(
     sessions[0] ? String(sessions[0].id_sesi) : '',
   );
@@ -70,55 +75,90 @@ export function RaporMerahManager({
 
   const visibleItems =
     filterHasil === 'semua' ? items : items.filter((i) => i.hasil === filterHasil);
+  const pagedItems = paginateItems(visibleItems, page, 10);
 
   function handleEvaluateNow() {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await runTreatmentEvaluationNow();
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await runTreatmentEvaluationNow();
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const okMsg = `Evaluasi selesai: ${res.data.checked} dicek, ${res.data.passed} lulus Treatment, ${res.data.sanctioned} terkena sanksi -25 poin.`;
+        setActionAlert({ variant: 'success', message: okMsg });
+        toast.success(okMsg);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menjalankan evaluasi Treatment H+14.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success(
-        `Evaluasi selesai: ${res.data.checked} dicek, ${res.data.passed} lulus Treatment, ${res.data.sanctioned} terkena sanksi -25 poin.`,
-      );
-      router.refresh();
     });
   }
 
   function handleGenerateFromSession() {
     const idSesi = Number(selectedSessionId);
     if (!idSesi) return;
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await generateRaporMerahForSession(idSesi);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await generateRaporMerahForSession(idSesi);
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const okMsg = `Rapor Merah diperbarui: ${res.data.created} pengurus baru masuk Treatment H+14.`;
+        setActionAlert({ variant: 'success', message: okMsg });
+        toast.success(okMsg);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menerbitkan Rapor Merah.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success(
-        `Rapor Merah diperbarui: ${res.data.created} pengurus baru masuk Treatment H+14.`,
-      );
-      router.refresh();
     });
   }
 
   function handleSaveNote(idRapor: number) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await updateRaporMerahNote({
-        id_rapor: idRapor,
-        catatan: noteDrafts[idRapor] ?? '',
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await updateRaporMerahNote({
+          id_rapor: idRapor,
+          catatan: noteDrafts[idRapor] ?? '',
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        toast.success('Catatan tindak lanjut disimpan.');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menyimpan catatan tindak lanjut.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('Catatan tindak lanjut disimpan.');
-      router.refresh();
     });
   }
 
   return (
     <div className="space-y-6">
       {/* Ringkasan KPI */}
+      {actionAlert ? (
+        <Alert
+          variant={actionAlert.variant}
+          title={actionAlert.variant === 'danger' ? 'Aksi gagal' : 'Berhasil'}
+          onDismiss={() => setActionAlert(null)}
+        >
+          {actionAlert.message}
+        </Alert>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-surface border border-border bg-surface-1 p-4">
           <p className="text-xs text-muted">Dalam Treatment H+14</p>
@@ -208,7 +248,10 @@ export function RaporMerahManager({
           <button
             key={key}
             type="button"
-            onClick={() => setFilterHasil(key)}
+            onClick={() => {
+              setFilterHasil(key);
+              setPage(1);
+            }}
             className={cn(
               'min-h-9 rounded-chip border px-3 text-xs font-bold transition-colors',
               filterHasil === key
@@ -223,13 +266,13 @@ export function RaporMerahManager({
 
       {/* Daftar Rapor Merah */}
       <div className="divide-y divide-border rounded-surface border border-border bg-surface-1">
-        {visibleItems.length === 0 ? (
+        {pagedItems.items.length === 0 ? (
           <div className="flex items-center gap-3 p-6 text-sm text-muted">
             <IconShieldAlert size={18} />
             <span>Belum ada data Rapor Merah pada filter ini.</span>
           </div>
         ) : (
-          visibleItems.map((item) => (
+          pagedItems.items.map((item) => (
             <div key={item.id_rapor} className="space-y-3 p-4 sm:p-5">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-0.5">
@@ -297,6 +340,16 @@ export function RaporMerahManager({
           ))
         )}
       </div>
+
+      <Pagination
+        page={pagedItems.page}
+        totalPages={pagedItems.totalPages}
+        totalItems={pagedItems.total}
+        pageSize={10}
+        itemLabel="rapor"
+        ariaLabel="Navigasi halaman Rapor Merah"
+        onPageChange={setPage}
+      />
     </div>
   );
 }

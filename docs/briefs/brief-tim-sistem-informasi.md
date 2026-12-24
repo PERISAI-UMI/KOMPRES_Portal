@@ -59,6 +59,18 @@ Portal Kompres sudah menyiapkan pemanggil otomatis (`apps/kompres/src/features/k
 
 ---
 
-## 4. Ringkasan Scope
+## 4. Perubahan Infrastruktur Portal Kompres (Backblaze B2 & Cloudflare Workers) — Dampak ke Web Sistem Informasi
 
-Hanya 3 bagian di atas (`db/guard.mjs`, 8 butir form peluang + pesan hapus media, dan endpoint revalidate opsional) yang perlu diperbarui di Web Sistem Informasi. Tidak ada perubahan tabel wajib dari sisi CMS.
+Per 2026-12-25, Portal Kompres berjalan di **Cloudflare Workers** dan menyimpan berkas unggahannya di **Backblaze B2** (`STORAGE_DRIVER=b2`, bucket publik & privat terpisah dari R2 milik Web Sistem Informasi). Ada **2 penyesuaian kecil** di sisi Web Sistem Informasi agar tampilan poster & prestasi tetap mulus:
+
+1. **Whitelist domain gambar di `next.config` (`images.remotePatterns`) & header `Content-Security-Policy` (`img-src`):**
+   - Poster peluang (`T_Kompetisi.link_poster`) yang diunggah dari Portal Kompres dapat memakai URL publik Backblaze B2 (`https://*.backblazeb2.com` / nilai `B2_PUBLIC_BASE_URL`) atau endpoint Portal Kompres (`https://<DOMAIN_KOMPRES>/api/berkas/...`).
+   - Pastikan kedua domain tersebut diizinkan pada `images.remotePatterns` dan CSP `img-src` di Web Sistem Informasi agar poster peluang dari Kompres tidak terblokir saat dirender di `/peluang`.
+2. **Penanganan baris `T_Media` milik Kompres di Galeri CMS:**
+   - Karena `T_Media` dipakai bersama di database tetapi file unggahan Portal Kompres berada di bucket Backblaze B2 (dengan pola `kunci_penyimpanan` berawalan `publik/peluang/` atau `privat/kompres/`), Galeri CMS sebaiknya **tidak mencoba menghapus objek R2** untuk baris `T_Media` dengan prefix tersebut (atau menyaringnya dari daftar hapus massal Galeri CMS), di samping menangkap error `ON DELETE RESTRICT` pada bukti lomba.
+
+---
+
+## 5. Ringkasan Scope
+
+Hanya 4 bagian di atas (`db/guard.mjs`, 8 butir form peluang + pesan hapus media, endpoint revalidate opsional, dan whitelist domain gambar B2/Kompres) yang perlu diperbarui di Web Sistem Informasi. Tidak ada perubahan tabel wajib dari sisi CMS.

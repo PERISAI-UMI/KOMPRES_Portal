@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { IconLogout } from '@/components/icons';
 
 export function LogoutButton({ compact = false }: { compact?: boolean }) {
@@ -10,6 +11,9 @@ export function LogoutButton({ compact = false }: { compact?: boolean }) {
     setLoading(true);
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
+      toast.info('Anda telah keluar dari portal.');
+    } catch {
+      toast.error('Sesi lokal ditutup.');
     } finally {
       // Muat ulang penuh disengaja agar cache router klien ikut bersih setelah sesi dihapus
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination

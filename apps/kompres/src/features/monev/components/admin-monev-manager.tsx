@@ -4,14 +4,17 @@ import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { IconEye, IconPlus, IconShieldAlert } from '@/components/icons';
+import { IconEye, IconPlus, IconSearch, IconShieldAlert } from '@/components/icons';
 import {
+  Alert,
   Button,
   Input,
+  Pagination,
   ProportionBar,
   Select,
   Textarea,
   buttonVariants,
+  paginateItems,
 } from '@/components/ui';
 import {
   createMonevSession,
@@ -91,12 +94,18 @@ export function AdminMonevManager({
   const [filterMode, setFilterMode] = useState<'semua' | 'belum' | 'merah' | 'kuning' | 'hijau'>(
     'semua',
   );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [actionAlert, setActionAlert] = useState<{
+    variant: 'danger' | 'success';
+    message: string;
+  } | null>(null);
   const [revealedNotes, setRevealedNotes] = useState<
     Record<number, Array<{ id_catatan: number; isi_catatan: string; created_at: number }>>
   >({});
 
   const nextNomor = (sessions[0]?.nomor_monev ?? 0) + 1;
-  const todayYmd = new Date().toISOString().slice(0, 10);
+  const [todayYmd] = useState(() => new Date().toISOString().slice(0, 10));
   const [nomorMonev, setNomorMonev] = useState(String(nextNomor));
   const [judul, setJudul] = useState(`Monev Ke-${nextNomor} (2 Bulanan)`);
   const [tanggalMulai, setTanggalMulai] = useState(todayYmd);
@@ -104,81 +113,138 @@ export function AdminMonevManager({
   const [tenggatIsiDate, setTenggatIsiDate] = useState(todayYmd);
   const [catatan, setCatatan] = useState('');
 
+  const q = searchQuery.trim().toLowerCase();
   const filteredMembers = members.filter((m) => {
-    if (filterMode === 'belum') return m.id_respons === null;
-    if (filterMode === 'merah') return m.indikator === 'merah';
-    if (filterMode === 'kuning') return m.indikator === 'kuning';
-    if (filterMode === 'hijau') return m.indikator === 'hijau';
+    if (filterMode === 'belum' && m.id_respons !== null) return false;
+    if (filterMode === 'merah' && m.indikator !== 'merah') return false;
+    if (filterMode === 'kuning' && m.indikator !== 'kuning') return false;
+    if (filterMode === 'hijau' && m.indikator !== 'hijau') return false;
+    if (
+      q &&
+      !m.nama_lengkap.toLowerCase().includes(q) &&
+      !m.id_perisai.toLowerCase().includes(q) &&
+      !m.departemen.toLowerCase().includes(q)
+    ) {
+      return false;
+    }
     return true;
   });
 
+  const pagedMembers = paginateItems(filteredMembers, page, 10);
+
   function handleCreateSession(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await createMonevSession({
-        nomor_monev: Number(nomorMonev),
-        judul,
-        tanggal_mulai: tanggalMulai,
-        tanggal_selesai: tanggalSelesai,
-        tenggat_isi_date: tenggatIsiDate,
-        tenggat_treatment_hari: 14,
-        batas_merah_maks: 1,
-        batas_kuning_maks: 2,
-        catatan,
-        langsung_buka: true,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await createMonevSession({
+          nomor_monev: Number(nomorMonev),
+          judul,
+          tanggal_mulai: tanggalMulai,
+          tanggal_selesai: tanggalSelesai,
+          tenggat_isi_date: tenggatIsiDate,
+          tenggat_treatment_hari: 14,
+          batas_merah_maks: 1,
+          batas_kuning_maks: 2,
+          catatan,
+          langsung_buka: true,
+        });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const okMsg = 'Sesi monev dibuat dan langsung dibuka.';
+        setActionAlert({ variant: 'success', message: okMsg });
+        toast.success(okMsg);
+        setShowCreateForm(false);
+        router.push(`/kompres/monev?sesi=${res.data.id_sesi}`);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal membuat sesi monev karena gangguan koneksi.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success('Sesi monev dibuat dan langsung dibuka.');
-      setShowCreateForm(false);
-      router.push(`/kompres/monev?sesi=${res.data.id_sesi}`);
-      router.refresh();
     });
   }
 
   function handleStatusChange(idSesi: number, status: MonevSessionStatus) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await setMonevSessionStatus({ id_sesi: idSesi, status });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await setMonevSessionStatus({ id_sesi: idSesi, status });
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const okMsg = `Status sesi diubah menjadi ${SESSION_STATUS_LABELS[status]}.`;
+        setActionAlert({ variant: 'success', message: okMsg });
+        toast.success(okMsg);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal mengubah status sesi monev.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success(`Status sesi diubah menjadi ${SESSION_STATUS_LABELS[status]}.`);
-      router.refresh();
     });
   }
 
   function handleGenerateRapor(idSesi: number) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await generateRaporMerahForSession(idSesi);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await generateRaporMerahForSession(idSesi);
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        const okMsg = `Rapor Merah diterbitkan: ${res.data.created} pengurus baru masuk Treatment H+14 (total ${res.data.totalMerah} indikator Merah).`;
+        setActionAlert({ variant: 'success', message: okMsg });
+        toast.success(okMsg);
+        router.refresh();
+      } catch {
+        const msg = 'Gagal menerbitkan Rapor Merah. Coba ulangi beberapa saat lagi.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      toast.success(
-        `Rapor Merah diterbitkan: ${res.data.created} pengurus baru masuk Treatment H+14 (total ${res.data.totalMerah} indikator Merah).`,
-      );
-      router.refresh();
     });
   }
 
   function handleRevealSensitive(idRespons: number) {
+    setActionAlert(null);
     startTransition(async () => {
-      const res = await readSensitiveMonevNote(idRespons);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await readSensitiveMonevNote(idRespons);
+        if (!res.ok) {
+          setActionAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+        setRevealedNotes((prev) => ({ ...prev, [idRespons]: res.data.notes }));
+        toast.info('Catatan sensitif dibuka. Akses ini tercatat di log audit.');
+      } catch {
+        const msg = 'Gagal membuka catatan sensitif.';
+        setActionAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-      setRevealedNotes((prev) => ({ ...prev, [idRespons]: res.data.notes }));
-      toast.info('Catatan sensitif dibuka. Akses ini tercatat di log audit.');
     });
   }
 
   return (
     <div className="space-y-6">
       {/* Bar aksi atas */}
+      {actionAlert ? (
+        <Alert
+          variant={actionAlert.variant}
+          title={actionAlert.variant === 'danger' ? 'Aksi gagal' : 'Berhasil'}
+          onDismiss={() => setActionAlert(null)}
+        >
+          {actionAlert.message}
+        </Alert>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {sessions.length > 0 ? (
@@ -437,43 +503,66 @@ export function AdminMonevManager({
 
       {/* Daftar status pengurus */}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="font-display text-lg font-bold text-text">
             Status pengurus ({filteredMembers.length})
           </h2>
 
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                ['semua', 'Semua'],
-                ['belum', 'Belum isi'],
-                ['merah', 'Merah (0–1)'],
-                ['kuning', 'Kuning (2)'],
-                ['hijau', 'Hijau (≥ 3)'],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setFilterMode(key)}
-                className={cn(
-                  'min-h-9 rounded-chip border px-3 text-xs font-bold transition-colors',
-                  filterMode === key
-                    ? 'border-accent-border bg-accent-subtle text-accent-text'
-                    : 'border-border bg-surface-1 text-muted hover:text-text',
-                )}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="relative w-full sm:w-64">
+            <label htmlFor="monev-member-search" className="sr-only">
+              Cari pengurus
+            </label>
+            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">
+              <IconSearch size={16} />
+            </span>
+            <Input
+              id="monev-member-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Cari nama, PRN, atau departemen"
+              className="pl-9"
+            />
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['semua', 'Semua'],
+              ['belum', 'Belum isi'],
+              ['merah', 'Merah (0–1)'],
+              ['kuning', 'Kuning (2)'],
+              ['hijau', 'Hijau (≥ 3)'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setFilterMode(key);
+                setPage(1);
+              }}
+              className={cn(
+                'min-h-9 rounded-chip border px-3 text-xs font-bold transition-colors',
+                filterMode === key
+                  ? 'border-accent-border bg-accent-subtle text-accent-text'
+                  : 'border-border bg-surface-1 text-muted hover:text-text',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="divide-y divide-border rounded-surface border border-border bg-surface-1">
-          {filteredMembers.length === 0 ? (
+          {pagedMembers.items.length === 0 ? (
             <p className="p-5 text-sm text-muted">Tidak ada pengurus pada filter ini.</p>
           ) : (
-            filteredMembers.map((m) => {
+            pagedMembers.items.map((m) => {
               const openedNotes = m.id_respons ? revealedNotes[m.id_respons] : undefined;
               return (
                 <div key={m.id_perisai} className="space-y-2 p-4">
@@ -539,6 +628,16 @@ export function AdminMonevManager({
             })
           )}
         </div>
+
+        <Pagination
+          page={pagedMembers.page}
+          totalPages={pagedMembers.totalPages}
+          totalItems={pagedMembers.total}
+          pageSize={10}
+          itemLabel="pengurus"
+          ariaLabel="Navigasi halaman status monev pengurus"
+          onPageChange={setPage}
+        />
       </section>
     </div>
   );

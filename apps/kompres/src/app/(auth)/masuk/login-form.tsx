@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { IconEye, IconEyeOff } from '@/components/icons';
-import { Button, FormField, Input } from '@/components/ui';
+import { Alert, Button, FormField, Input } from '@/components/ui';
 
 interface LoginFormProps {
   turnstileSiteKey: string;
@@ -116,7 +117,9 @@ export function LoginForm({ turnstileSiteKey }: LoginFormProps) {
       };
 
       if (!res.ok || !data.ok) {
-        setError(data.error ?? 'Gagal masuk. Periksa ID PERISAI/email dan kata sandi Anda.');
+        const msg = data.error ?? 'Gagal masuk. Periksa ID PERISAI/email dan kata sandi Anda.';
+        setError(msg);
+        toast.error(msg);
         if (turnstileWidgetIdRef.current && window.turnstile) {
           window.turnstile.reset(turnstileWidgetIdRef.current);
           setTurnstileToken('');
@@ -124,9 +127,12 @@ export function LoginForm({ turnstileSiteKey }: LoginFormProps) {
         return;
       }
 
+      toast.success('Berhasil masuk ke Portal Kompres.');
       window.location.assign(data.redirectTo || '/');
     } catch {
-      setError('Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.');
+      const msg = 'Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -135,12 +141,10 @@ export function LoginForm({ turnstileSiteKey }: LoginFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate aria-describedby={error ? errorId : undefined}>
       {error ? (
-        <div
-          id={errorId}
-          role="alert"
-          className="rounded-control border border-danger bg-surface-2 px-4 py-3 text-sm text-danger"
-        >
-          {error}
+        <div id={errorId}>
+          <Alert variant="danger" title="Gagal masuk" onDismiss={() => setError(null)}>
+            {error}
+          </Alert>
         </div>
       ) : null}
 

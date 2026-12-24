@@ -18,6 +18,7 @@ import {
 import type { SessionUser } from '@/lib/auth/session';
 import { cn } from '@/lib/cn';
 import { LogoutButton } from './logout-button';
+import { useLiveNotifications } from './notification-center';
 import { ThemeToggle } from './theme-toggle';
 
 type WorkspaceArea = 'pengurus' | 'kompres' | 'psdm';
@@ -107,6 +108,8 @@ export function AppShell({ session, area, children }: AppShellProps) {
   const canPengurus = hasPermission(session.permissions, 'kompres:self:read');
   const canKompres = session.isKompresAdmin && hasPermission(session.permissions, 'kompres:verify');
   const canPsdm = hasPermission(session.permissions, 'kompres:points:set');
+  const unreadCount = useLiveNotifications(canPengurus);
+  const unreadLabel = unreadCount > 99 ? '99+' : String(unreadCount);
 
   const navItems =
     area === 'kompres' ? KOMPRES_NAV : area === 'psdm' ? PSDM_NAV : PENGURUS_BOTTOM_NAV;
@@ -221,7 +224,12 @@ export function AppShell({ session, area, children }: AppShellProps) {
                   <span className="shrink-0">
                     <IconBell size={18} />
                   </span>
-                  <span>Notifikasi</span>
+                  <span className="flex-1">Notifikasi</span>
+                  {unreadCount > 0 ? (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-chip bg-accent px-1.5 py-0.5 text-xs font-extrabold text-on-accent tabular-nums">
+                      {unreadLabel}
+                    </span>
+                  ) : null}
                 </Link>
                 <Link
                   href="/profil"
@@ -268,10 +276,22 @@ export function AppShell({ session, area, children }: AppShellProps) {
             {canPengurus ? (
               <Link
                 href="/notifikasi"
-                aria-label="Kotak masuk notifikasi"
-                className="flex h-10 w-10 items-center justify-center rounded-chip border border-border bg-bg text-muted transition-colors duration-150 hover:border-border-strong hover:text-text"
+                aria-label={
+                  unreadCount > 0
+                    ? `Kotak masuk notifikasi (${unreadCount} belum dibaca)`
+                    : 'Kotak masuk notifikasi'
+                }
+                className="relative flex h-10 w-10 items-center justify-center rounded-chip border border-border bg-bg text-muted transition-colors duration-150 hover:border-border-strong hover:text-text"
               >
                 <IconBell size={17} />
+                {unreadCount > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-chip border-2 border-surface-1 bg-accent px-1 text-xs leading-none font-extrabold text-on-accent tabular-nums"
+                  >
+                    {unreadLabel}
+                  </span>
+                ) : null}
               </Link>
             ) : null}
 
@@ -328,10 +348,24 @@ export function AppShell({ session, area, children }: AppShellProps) {
             {area === 'pengurus' || area === 'kompres' ? (
               <Link
                 href={area === 'kompres' ? '/kompres/notifikasi' : '/notifikasi'}
-                aria-label={area === 'kompres' ? 'Notifikasi keluar' : 'Kotak masuk notifikasi'}
-                className="flex h-9 w-9 items-center justify-center rounded-chip border border-border bg-bg text-muted transition-colors duration-150 hover:border-border-strong hover:text-text"
+                aria-label={
+                  area === 'kompres'
+                    ? 'Notifikasi keluar'
+                    : unreadCount > 0
+                      ? `Kotak masuk notifikasi (${unreadCount} belum dibaca)`
+                      : 'Kotak masuk notifikasi'
+                }
+                className="relative flex h-9 w-9 items-center justify-center rounded-chip border border-border bg-bg text-muted transition-colors duration-150 hover:border-border-strong hover:text-text"
               >
                 <IconBell size={16} />
+                {area === 'pengurus' && unreadCount > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-chip border-2 border-surface-1 bg-accent px-1 text-xs leading-none font-extrabold text-on-accent tabular-nums"
+                  >
+                    {unreadLabel}
+                  </span>
+                ) : null}
               </Link>
             ) : null}
             <ThemeToggle variant="icon" className="h-9 w-9 rounded-chip bg-bg" />

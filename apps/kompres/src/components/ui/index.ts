@@ -1,4 +1,5 @@
 export { AccessDenied } from './access-denied';
+export { Alert, type AlertProps, type AlertVariant } from './alert';
 export { AppShell } from './app-shell';
 export { Button, buttonVariants, type ButtonProps } from './button';
 export {
@@ -24,7 +25,20 @@ export {
 export { Input, type InputProps } from './input';
 export { LombaRow, type LombaRowProps } from './lomba-row';
 export { LogoutButton } from './logout-button';
+export {
+  BrowserNotificationToggle,
+  emitNotificationsUpdated,
+  useLiveNotifications,
+} from './notification-center';
 export { PageHeader, type PageHeaderProps } from './page-header';
+export {
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+  buildPageNumbers,
+  paginateItems,
+  type PaginatedSlice,
+  type PaginationProps,
+} from './pagination';
 export {
   PodiumStepper,
   resolvePodiumStages,

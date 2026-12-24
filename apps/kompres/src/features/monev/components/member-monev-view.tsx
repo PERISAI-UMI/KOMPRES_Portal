@@ -10,7 +10,16 @@ import {
   IconPlus,
   IconShieldAlert,
 } from '@/components/icons';
-import { Button, EmptyState, Select, Textarea, buttonVariants } from '@/components/ui';
+import {
+  Alert,
+  Button,
+  EmptyState,
+  Pagination,
+  Select,
+  Textarea,
+  buttonVariants,
+  paginateItems,
+} from '@/components/ui';
 import { submitMonevResponse } from '@/features/monev/actions';
 import {
   INDICATOR_LABELS,
@@ -87,6 +96,13 @@ export function MemberMonevView({
 }: MemberMonevViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [historyPage, setHistoryPage] = useState(1);
+  const [formAlert, setFormAlert] = useState<{
+    variant: 'danger' | 'warning' | 'success';
+    message: string;
+  } | null>(null);
+
+  const pagedHistory = paginateItems(history, historyPage, 10);
 
   const [kendala, setKendala] = useState(existingOpenResponse?.kendala ?? '');
   const [rencana, setRencana] = useState(existingOpenResponse?.rencana_berikutnya ?? '');
@@ -106,38 +122,49 @@ export function MemberMonevView({
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!openSession) return;
+    setFormAlert(null);
 
     startTransition(async () => {
-      const ratingsPayload = teamParticipations.map((t) => ({
-        id_partisipasi: t.id_partisipasi,
-        rating_keaktifan: teamRatings[t.id_partisipasi]?.rating ?? 4,
-        ringkasan_progres: teamRatings[t.id_partisipasi]?.progres ?? '',
-      }));
+      try {
+        const ratingsPayload = teamParticipations.map((t) => ({
+          id_partisipasi: t.id_partisipasi,
+          rating_keaktifan: teamRatings[t.id_partisipasi]?.rating ?? 4,
+          ringkasan_progres: teamRatings[t.id_partisipasi]?.progres ?? '',
+        }));
 
-      const res = await submitMonevResponse({
-        id_sesi: openSession.id_sesi,
-        kendala,
-        rencana_berikutnya: rencana,
-        butuh_pendampingan: butuhPendampingan,
-        catatan_umum: catatanUmum,
-        team_ratings: ratingsPayload,
-        catatan_sensitif: catatanSensitif,
-      });
+        const res = await submitMonevResponse({
+          id_sesi: openSession.id_sesi,
+          kendala,
+          rencana_berikutnya: rencana,
+          butuh_pendampingan: butuhPendampingan,
+          catatan_umum: catatanUmum,
+          team_ratings: ratingsPayload,
+          catatan_sensitif: catatanSensitif,
+        });
 
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+        if (!res.ok) {
+          setFormAlert({ variant: 'danger', message: res.error });
+          toast.error(res.error);
+          return;
+        }
+
+        if (res.data.enteredTreatment) {
+          const warnMsg =
+            'Monev terkirim. Status indikator Merah (0–1 lomba): masa Treatment H+14 aktif.';
+          setFormAlert({ variant: 'warning', message: warnMsg });
+          toast.warning(warnMsg);
+        } else {
+          const okMsg = 'Laporan monev berhasil disimpan.';
+          setFormAlert({ variant: 'success', message: okMsg });
+          toast.success(okMsg);
+        }
+        setCatatanSensitif('');
+        router.refresh();
+      } catch {
+        const msg = 'Gagal mengirim laporan monev. Periksa koneksi lalu coba lagi.';
+        setFormAlert({ variant: 'danger', message: msg });
+        toast.error(msg);
       }
-
-      if (res.data.enteredTreatment) {
-        toast.warning(
-          'Monev terkirim. Status indikator Merah (0–1 lomba): masa Treatment H+14 aktif.',
-        );
-      } else {
-        toast.success('Laporan monev berhasil disimpan.');
-      }
-      setCatatanSensitif('');
-      router.refresh();
     });
   }
 
@@ -216,6 +243,22 @@ export function MemberMonevView({
           ) : null}
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+            {formAlert ? (
+              <Alert
+                variant={formAlert.variant}
+                title={
+                  formAlert.variant === 'danger'
+                    ? 'Gagal menyimpan monev'
+                    : formAlert.variant === 'warning'
+                      ? 'Perhatian Treatment H+14'
+                      : 'Monev tersimpan'
+                }
+                onDismiss={() => setFormAlert(null)}
+              >
+                {formAlert.message}
+              </Alert>
+            ) : null}
+
             <div className="space-y-1.5">
               <label htmlFor="monev-kendala" className="block text-sm font-bold text-text">
                 Kendala utama selama periode berjalan
@@ -402,27 +445,41 @@ export function MemberMonevView({
             Belum ada riwayat pengisian monev pada periode ini.
           </div>
         ) : (
-          <div className="divide-y divide-border rounded-surface border border-border bg-surface-1">
-            {history.map((item) => (
-              <div key={item.id_respons} className="space-y-2 p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-display text-base font-bold text-text">{item.judul_sesi}</p>
-                    <p className="text-xs text-muted">
-                      Dikirim {formatWitaDate(item.dikirim_pada)} · Tercatat{' '}
-                      {item.jumlah_lomba_sistem} lomba
-                    </p>
+          <div className="space-y-4">
+            <div className="divide-y divide-border rounded-surface border border-border bg-surface-1">
+              {pagedHistory.items.map((item) => (
+                <div key={item.id_respons} className="space-y-2 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-display text-base font-bold text-text">
+                        {item.judul_sesi}
+                      </p>
+                      <p className="text-xs text-muted">
+                        Dikirim {formatWitaDate(item.dikirim_pada)} · Tercatat{' '}
+                        {item.jumlah_lomba_sistem} lomba
+                      </p>
+                    </div>
+                    <IndicatorPill indikator={item.indikator} />
                   </div>
-                  <IndicatorPill indikator={item.indikator} />
+                  <p className="text-sm text-text">
+                    <span className="font-bold">Kendala:</span> {item.kendala}
+                  </p>
+                  <p className="text-sm text-muted">
+                    <span className="font-bold text-text">Rencana:</span> {item.rencana_berikutnya}
+                  </p>
                 </div>
-                <p className="text-sm text-text">
-                  <span className="font-bold">Kendala:</span> {item.kendala}
-                </p>
-                <p className="text-sm text-muted">
-                  <span className="font-bold text-text">Rencana:</span> {item.rencana_berikutnya}
-                </p>
-              </div>
-            ))}
+              ))}
+            </div>
+
+            <Pagination
+              page={pagedHistory.page}
+              totalPages={pagedHistory.totalPages}
+              totalItems={pagedHistory.total}
+              pageSize={10}
+              itemLabel="riwayat monev"
+              ariaLabel="Navigasi halaman riwayat monev"
+              onPageChange={setHistoryPage}
+            />
           </div>
         )}
       </section>

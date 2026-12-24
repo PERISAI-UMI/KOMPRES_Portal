@@ -10,9 +10,17 @@ interface KvLike {
 const buckets = new Map<string, Bucket>();
 
 function getRateLimitKv(): KvLike | null {
-  const g = globalThis as unknown as { RATE_LIMIT_KV?: KvLike };
+  const g = globalThis as unknown as {
+    RATE_LIMIT_KV?: KvLike;
+    [key: symbol]: { env?: { RATE_LIMIT_KV?: KvLike } } | undefined;
+  };
   if (g.RATE_LIMIT_KV && typeof g.RATE_LIMIT_KV.get === 'function') {
     return g.RATE_LIMIT_KV;
+  }
+  const cfCtx = g[Symbol.for('__cloudflare-context__')];
+  const ctxKv = cfCtx?.env?.RATE_LIMIT_KV;
+  if (ctxKv && typeof ctxKv.get === 'function') {
+    return ctxKv;
   }
   return null;
 }
@@ -105,6 +113,10 @@ export async function checkRateLimitAsync(
 }
 
 export function getClientIp(request: Request): string {
+  // Header otoritatif dari Cloudflare Workers (tidak bisa dipalsukan klien)
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
     const first = forwarded.split(',')[0]?.trim();

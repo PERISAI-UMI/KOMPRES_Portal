@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { IconAlertTriangle, IconPlus } from '@/components/icons';
 import {
+  Alert,
   BottomSheet,
   Button,
   EmptyState,
@@ -13,9 +14,11 @@ import {
   HorizontalBarChart,
   Input,
   PageHeader,
+  Pagination,
   ProportionBar,
   Textarea,
   buttonVariants,
+  paginateItems,
 } from '@/components/ui';
 import { cn } from '@/lib/cn';
 import { formatWita } from '@/lib/time';
@@ -39,7 +42,14 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<'antrean' | 'gagal' | 'bermasalah'>('antrean');
+  const [outboxPage, setOutboxPage] = useState(1);
+  const [failedPage, setFailedPage] = useState(1);
+  const [problemPage, setProblemPage] = useState(1);
   const [problemOpen, setProblemOpen] = useState(false);
+
+  const pagedOutbox = paginateItems(data.recentOutbox, outboxPage, 10);
+  const pagedFailed = paginateItems(data.failedRows, failedPage, 10);
+  const pagedProblems = paginateItems(data.problemEmails, problemPage, 10);
   const [problemEmail, setProblemEmail] = useState('');
   const [problemReason, setProblemReason] = useState('');
   const [problemError, setProblemError] = useState<string | null>(null);
@@ -85,6 +95,7 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
       });
       if (!res.ok) {
         setProblemError(res.error);
+        toast.error(res.error);
         return;
       }
       toast.success('Alamat email ditandai bermasalah.');
@@ -115,7 +126,7 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
     <main className="space-y-6 px-4 py-6 lg:px-8 lg:py-8">
       <PageHeader
         title="Notifikasi keluar"
-        description="Pantau antrean email SMTP, jatah harian, pengiriman gagal, dan catatan email pantulan. Status 'Diterima server surat' tidak menjamin bebas pantulan; periksa kotak masuk pengirim secara mingguan."
+        description="Pantau antrean email (Resend), jatah harian, pengiriman gagal, dan catatan email pantulan. Status 'Diterima server surat' tidak menjamin bebas pantulan; periksa dashboard Resend secara mingguan."
         action={
           <>
             <Button
@@ -195,7 +206,7 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
       >
         <HorizontalBarChart
           title="Pemakaian kuota email harian"
-          subtitle={`Batas harian SMTP sebesar ${data.dailyCap} email per hari`}
+          subtitle={`Batas aman harian sebesar ${data.dailyCap} email per hari`}
           maxValue={Math.max(data.dailyCap, 1)}
           valueSuffix="email"
           items={[
@@ -295,8 +306,9 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
         data.recentOutbox.length === 0 ? (
           <EmptyState message="Belum ada antrean atau riwayat pengiriman email." />
         ) : (
-          <ul className="divide-y divide-border border-y border-border">
-            {data.recentOutbox.map((row) => (
+          <div className="space-y-4">
+            <ul className="divide-y divide-border border-y border-border">
+              {pagedOutbox.items.map((row) => (
               <li
                 key={row.id_notifikasi}
                 className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
@@ -345,7 +357,17 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
                 ) : null}
               </li>
             ))}
-          </ul>
+            </ul>
+            <Pagination
+              page={pagedOutbox.page}
+              totalPages={pagedOutbox.totalPages}
+              totalItems={pagedOutbox.total}
+              pageSize={10}
+              itemLabel="email"
+              ariaLabel="Navigasi halaman antrean email"
+              onPageChange={setOutboxPage}
+            />
+          </div>
         )
       ) : null}
 
@@ -354,8 +376,9 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
         data.failedRows.length === 0 ? (
           <EmptyState message="Tidak ada email yang gagal terkirim." />
         ) : (
-          <ul className="divide-y divide-border border-y border-border">
-            {data.failedRows.map((row) => (
+          <div className="space-y-4">
+            <ul className="divide-y divide-border border-y border-border">
+              {pagedFailed.items.map((row) => (
               <li
                 key={row.id_notifikasi}
                 className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
@@ -396,7 +419,17 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
                 </div>
               </li>
             ))}
-          </ul>
+            </ul>
+            <Pagination
+              page={pagedFailed.page}
+              totalPages={pagedFailed.totalPages}
+              totalItems={pagedFailed.total}
+              pageSize={10}
+              itemLabel="email gagal"
+              ariaLabel="Navigasi halaman email gagal"
+              onPageChange={setFailedPage}
+            />
+          </div>
         )
       ) : null}
 
@@ -409,8 +442,9 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
             onAction={() => setProblemOpen(true)}
           />
         ) : (
-          <ul className="divide-y divide-border border-y border-border">
-            {data.problemEmails.map((row) => (
+          <div className="space-y-4">
+            <ul className="divide-y divide-border border-y border-border">
+              {pagedProblems.items.map((row) => (
               <li
                 key={row.id_notifikasi}
                 className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
@@ -436,7 +470,17 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
                 </Button>
               </li>
             ))}
-          </ul>
+            </ul>
+            <Pagination
+              page={pagedProblems.page}
+              totalPages={pagedProblems.totalPages}
+              totalItems={pagedProblems.total}
+              pageSize={10}
+              itemLabel="alamat bermasalah"
+              ariaLabel="Navigasi halaman email bermasalah"
+              onPageChange={setProblemPage}
+            />
+          </div>
         )
       ) : null}
 
@@ -449,12 +493,9 @@ export function AdminNotificationDashboard({ data }: { data: DashboardData }) {
       >
         <form onSubmit={handleSaveProblem} className="space-y-4">
           {problemError ? (
-            <div
-              role="alert"
-              className="rounded-control border border-danger bg-surface-1 px-4 py-3 text-sm text-danger"
-            >
+            <Alert variant="danger" title="Gagal menyimpan penanda" onDismiss={() => setProblemError(null)}>
               {problemError}
-            </div>
+            </Alert>
           ) : null}
 
           <FormField id={emailInputId} label="Alamat email bermasalah">

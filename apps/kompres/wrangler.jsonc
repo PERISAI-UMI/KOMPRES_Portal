@@ -21,6 +21,10 @@
     "MAIL_FROM_NAME": "Kompres PERISAI",
     "MAIL_DAILY_CAP": "90"
   }
+  // Binding KV opsional (disarankan untuk rate limit konsisten lintas isolate Workers):
+  // "kv_namespaces": [
+  //   { "binding": "RATE_LIMIT_KV", "id": "<kv-namespace-id>" }
+  // ],
   // Secret wajib dipasang lewat `npx wrangler secret put <NAMA>`:
   // - TURSO_DATABASE_URL
   // - TURSO_AUTH_TOKEN
@@ -38,4 +42,8 @@
   // - MAIL_FROM_EMAIL
   // - MAIL_REPLY_TO (opsional)
   // - CRON_SECRET
+  // Secret opsional untuk revalidate cache dua arah CMS <-> Kompres:
+  // - REVALIDATE_SECRET (jika kosong, memakai CRON_SECRET)
+  // - CMS_REVALIDATE_URL
+  // - CMS_REVALIDATE_SECRET
 }

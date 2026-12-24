@@ -33,7 +33,7 @@ export type EmailThrottleDecision =
 
 /**
  * Menentukan apakah satu email di antrean boleh dikirim sekarang berdasarkan:
- * - Batas harian MAIL_DAILY_CAP (400)
+ * - Batas harian MAIL_DAILY_CAP (default 90 untuk Resend, 400 untuk SMTP)
  * - Prioritas 1-2 (tanda terima & hasil verifikasi) didahulukan; pesan massal ditahan mendekati batas
  * - Quiet hours 21.00-07.00 WITA untuk pengingat / pesan massal (prioritas >= 5)
  */

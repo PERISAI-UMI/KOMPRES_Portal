@@ -3,9 +3,11 @@ import {
   EmptyState,
   MonthlyTrendChart,
   PageHeader,
+  Pagination,
   PointsLedgerRow,
   ProportionBar,
   formatSignedPoints,
+  paginateItems,
   type PointSource,
 } from '@/components/ui';
 import {
@@ -23,6 +25,15 @@ export const metadata = { title: 'Poin' };
 
 interface SearchParams {
   sumber?: string;
+  halaman?: string;
+}
+
+function buildPoinPageHref(filterSource: PointSource | undefined, nextPage: number): string {
+  const sp = new URLSearchParams();
+  if (filterSource) sp.set('sumber', filterSource);
+  if (nextPage > 1) sp.set('halaman', String(nextPage));
+  const qs = sp.toString();
+  return qs ? `/poin?${qs}` : '/poin';
 }
 
 export default async function PoinPage({
@@ -38,11 +49,14 @@ export default async function PoinPage({
   )
     ? (sp.sumber as PointSource)
     : undefined;
+  const page = Math.max(1, Number.parseInt(sp.halaman ?? '1', 10) || 1);
 
   const [summary, history] = await Promise.all([
     getCombinedPointsSummary(session.idPerisai),
     getCombinedPointsHistory(session.idPerisai, filterSource),
   ]);
+
+  const pagedHistory = paginateItems(history, page, 10);
 
   const asOfEpoch =
     history[0]?.timestamp && history[0].timestamp > 0
@@ -180,20 +194,29 @@ export default async function PoinPage({
           actionHref={filterSource === 'Lomba' ? '/lapor/baru' : undefined}
         />
       ) : (
-        <section
-          aria-label="Riwayat poin gabungan"
-          className="rounded-surface border border-border bg-surface-1 px-5 py-2"
-        >
-          {history.map((entry) => (
-            <PointsLedgerRow
-              key={entry.id}
-              source={entry.source}
-              description={entry.description}
-              detail={entry.detail}
-              dateLabel={formatWitaDate(entry.timestamp)}
-              points={entry.points}
-            />
-          ))}
+        <section aria-label="Riwayat poin gabungan" className="space-y-4">
+          <div className="rounded-surface border border-border bg-surface-1 px-5 py-2">
+            {pagedHistory.items.map((entry) => (
+              <PointsLedgerRow
+                key={entry.id}
+                source={entry.source}
+                description={entry.description}
+                detail={entry.detail}
+                dateLabel={formatWitaDate(entry.timestamp)}
+                points={entry.points}
+              />
+            ))}
+          </div>
+
+          <Pagination
+            page={pagedHistory.page}
+            totalPages={pagedHistory.totalPages}
+            totalItems={pagedHistory.total}
+            pageSize={10}
+            itemLabel="mutasi poin"
+            ariaLabel="Navigasi halaman riwayat poin"
+            getPageHref={(p) => buildPoinPageHref(filterSource, p)}
+          />
         </section>
       )}
     </main>

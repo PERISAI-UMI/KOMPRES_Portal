@@ -5,12 +5,15 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { IconCheck, IconClock, IconPencil, IconPlus } from '@/components/icons';
 import {
+  Alert,
   BottomSheet,
   Button,
   EmptyState,
   FormField,
   Input,
   PageHeader,
+  Pagination,
+  paginateItems,
 } from '@/components/ui';
 import { saveCategory } from '../actions';
 import type { CategoryListItem } from '../queries';
@@ -32,6 +35,8 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
   const [isPending, startTransition] = useTransition();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const pagedCategories = paginateItems(categories, page, 10);
   const [form, setForm] = useState<FormState>({
     nama_kategori: '',
     urutan: String(categories.length + 1),
@@ -85,6 +90,7 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
 
       if (!res.ok) {
         setFormError(res.error);
+        toast.error(res.error);
         return;
       }
 
@@ -162,8 +168,9 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
           onAction={openCreate}
         />
       ) : (
-        <ul className="divide-y divide-border border-b border-border">
-          {categories.map((item) => {
+        <div className="space-y-4">
+          <ul className="divide-y divide-border border-b border-border">
+            {pagedCategories.items.map((item) => {
             const isActive = item.is_active === 1;
             const isUtama = item.is_utama === 1;
 
@@ -225,7 +232,18 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
               </li>
             );
           })}
-        </ul>
+          </ul>
+
+          <Pagination
+            page={pagedCategories.page}
+            totalPages={pagedCategories.totalPages}
+            totalItems={pagedCategories.total}
+            pageSize={10}
+            itemLabel="kategori"
+            ariaLabel="Navigasi halaman kategori lomba"
+            onPageChange={setPage}
+          />
+        </div>
       )}
 
       <BottomSheet
@@ -236,12 +254,9 @@ export function CategoryManager({ categories }: CategoryManagerProps) {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError ? (
-            <div
-              role="alert"
-              className="rounded-control border border-danger bg-surface-1 px-4 py-3 text-sm text-danger"
-            >
+            <Alert variant="danger" title="Gagal menyimpan kategori" onDismiss={() => setFormError(null)}>
               {formError}
-            </div>
+            </Alert>
           ) : null}
 
           <FormField id={nameId} label="Nama kategori">

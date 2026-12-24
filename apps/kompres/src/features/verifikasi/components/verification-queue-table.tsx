@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   createColumnHelper,
@@ -8,7 +9,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { IconAlertTriangle, IconChevronRight } from '@/components/icons';
-import { StatusBadge, buttonVariants } from '@/components/ui';
+import { Pagination, StatusBadge, buttonVariants, paginateItems } from '@/components/ui';
 import { STAGE_SHORT_LABELS } from '@/features/partisipasi/schema';
 import { formatIsoDateId, formatWitaDate } from '@/lib/time';
 import type { VerificationQueueRow } from '../queries';
@@ -96,18 +97,21 @@ interface VerificationQueueTableProps {
  * Antrean verifikasi: TanStack Table di desktop, daftar baris berpembatas border di HP.
  */
 export function VerificationQueueTable({ items }: VerificationQueueTableProps) {
+  const [page, setPage] = useState(1);
+  const paged = paginateItems(items, page, 10);
+
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
-    data: items,
+    data: paged.items,
     columns,
     getCoreRowModel: getCoreRowModel(),
   });
 
   return (
-    <>
+    <div className="space-y-4">
       {/* Daftar baris di HP */}
       <ul className="divide-y divide-border border-y border-border lg:hidden">
-        {items.map((row) => (
+        {paged.items.map((row) => (
           <li key={row.id_tahap}>
             <Link
               href={`/kompres/verifikasi/${row.id_tahap}`}
@@ -175,6 +179,16 @@ export function VerificationQueueTable({ items }: VerificationQueueTableProps) {
           </tbody>
         </table>
       </div>
-    </>
+
+      <Pagination
+        page={paged.page}
+        totalPages={paged.totalPages}
+        totalItems={paged.total}
+        pageSize={10}
+        itemLabel="laporan"
+        ariaLabel="Navigasi halaman antrean verifikasi"
+        onPageChange={setPage}
+      />
+    </div>
   );
 }

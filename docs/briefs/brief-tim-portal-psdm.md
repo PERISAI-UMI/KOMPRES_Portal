@@ -22,7 +22,10 @@ Di Portal Kompres (Fase 1 & Fase 2), kini ada **2 tabel tambahan** pada database
    - `poin_sanksi` (INTEGER `0` atau `-25` bila gagal Treatment H+14)
    - `sanksi_diterapkan_pada` (epoch detik)
 
-> **Catatan kompatibilitas:** Role Portal Kompres memakai `M_Role.modul = 'kompres'`, sehingga filter `M_Role WHERE modul = 'psdm'` di Portal PSDM tidak terpengaruh sama sekali. Selama `T_Poin_Lomba` dan `T_Monev_Rapor` kosong, dampaknya **nol**.
+> **Catatan kompatibilitas & infrastruktur (pembaruan 2026-12-25):**
+> - Role Portal Kompres memakai `M_Role.modul = 'kompres'`, sehingga filter `M_Role WHERE modul = 'psdm'` di Portal PSDM tidak terpengaruh sama sekali. Selama `T_Poin_Lomba` dan `T_Monev_Rapor` kosong, dampaknya **nol**.
+> - Portal Kompres kini berjalan di **Cloudflare Workers** (`@prisma/adapter-libsql/web`) dengan penyimpanan **Backblaze B2** dan email **Resend**. Perubahan infrastruktur ini **tidak memerlukan perubahan stack/storage/email apa pun di Portal PSDM**.
+> - Sanksi otomatis `-25` poin pada `T_Monev_Rapor.poin_sanksi` dijalankan otomatis oleh Cloudflare Cron Trigger (`*/5 * * * *`) milik Portal Kompres. Portal PSDM cukup membacanya di query `getPointsSummary` tanpa perlu membuat cron tambahan.
 
 ---
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   VERIFICATION_STATUS_META,
+  buildPageNumbers,
   formatSignedPoints,
+  paginateItems,
   resolvePodiumStages,
 } from '@/components/ui';
 import { formatDeadlineRemaining, formatIsoDateId } from '@/lib/time';
@@ -66,5 +68,31 @@ describe('Komponen UI & utilitas tampilan', () => {
 
   it('formatIsoDateId memformat YYYY-MM-DD ke bahasa Indonesia', () => {
     expect(formatIsoDateId('2026-12-19')).toBe('19 Des 2026');
+  });
+
+  it('paginateItems memotong array 10 per halaman dan melakukan clamp halaman keluar batas', () => {
+    const items = Array.from({ length: 42 }, (_, i) => i + 1);
+    const p1 = paginateItems(items, 1, 10);
+    expect(p1.items).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(p1.totalPages).toBe(5);
+    expect(p1.startIndex).toBe(1);
+    expect(p1.endIndex).toBe(10);
+
+    const pLast = paginateItems(items, 99, 10);
+    expect(pLast.page).toBe(5);
+    expect(pLast.items).toEqual([41, 42]);
+    expect(pLast.startIndex).toBe(41);
+    expect(pLast.endIndex).toBe(42);
+
+    const empty = paginateItems([], 1, 10);
+    expect(empty.totalPages).toBe(1);
+    expect(empty.startIndex).toBe(0);
+    expect(empty.endIndex).toBe(0);
+  });
+
+  it('buildPageNumbers menampilkan elipsis rapi saat halaman lebih dari 7', () => {
+    expect(buildPageNumbers(1, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(buildPageNumbers(5, 10)).toEqual([1, 'ellipsis', 4, 5, 6, 'ellipsis', 10]);
+    expect(buildPageNumbers(1, 10)).toEqual([1, 2, 'ellipsis', 10]);
   });
 });

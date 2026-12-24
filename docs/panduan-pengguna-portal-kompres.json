@@ -1,0 +1,683 @@
+{
+  "meta": {
+    "judul_dokumen": "Dokumentasi Lengkap & Sumber Buku Panduan Pengguna Portal Kompetisi dan Prestasi (Perisai Kompres)",
+    "nama_aplikasi": "Portal Perisai Kompres",
+    "organisasi": "UKM PERISAI UMI",
+    "departemen_pengelola": "Departemen Kompetisi dan Prestasi (KOMPRES)",
+    "versi_aplikasi": "v2.0 (Fase 1 & Fase 2 Aktif)",
+    "tanggal_pembaruan": "2026-12-25",
+    "bahasa": "id-ID",
+    "zona_waktu": "WITA (Asia/Makassar, UTC+8)",
+    "catatan_cakupan": "Seluruh fitur Fase 1 dan Fase 2 di bawah ini sudah aktif dan dapat digunakan. Fitur Fase 3 (bantuan administrasi Rp100.000, bimtek, peminatan lomba, peringkat publik, notifikasi otomatis Fase 2, PWA, dan WhatsApp) dijadwalkan pada rilis V3."
+  },
+  "pengenalan_portal": {
+    "tujuan": "Portal terpadu bagi pengurus UKM PERISAI UMI untuk melihat peluang lomba, melaporkan keikutsertaan (Submit, Finalis, Pemenang), mendapatkan poin kompetisi secara otomatis, mengisi Monev 2 bulanan, serta mengajukan pendampingan/mentor karya.",
+    "integrasi_ekosistem": [
+      {
+        "sistem": "Portal PSDM",
+        "keterhubungan": "Berbagi satu database Turso. Poin lomba terverifikasi (T_Poin_Lomba) dan sanksi Treatment H+14 (T_Monev_Rapor) terhubung dengan total poin periode aktif di Portal PSDM."
+      },
+      {
+        "sistem": "Web Sistem Informasi (CMS & Publik)",
+        "keterhubungan": "Peluang lomba yang diterbitkan Kompres (T_Kompetisi) dan prestasi pemenang terverifikasi (T_Prestasi) otomatis tampil di Web Sistem Informasi."
+      }
+    ],
+    "antarmuka_dan_navigasi": {
+      "desktop": "Menggunakan sidebar kiri (menu utama sesuai ruang kerja aktif) dan top bar atas (judul halaman, ikon notifikasi, tombol ganti Mode Gelap/Terang, dan profil akun). Pengguna multi-role memiliki tombol pindah ruang (Pengurus / Kompres / PSDM) di bagian atas sidebar.",
+      "mobile_hp": "Menggunakan header ringkas di atas (identitas ruang, tombol pindah ruang, ikon notifikasi, ganti tema, profil, keluar), pintasan cepat di Beranda/Dasbor untuk menu tambahan, serta Bottom Navigation Bar 4 tab di bagian bawah layar dengan indikator bola emas meluncur pada tab aktif.",
+      "mode_tampilan": "Mendukung Mode Gelap (default, nyaman untuk layar OLED) dan Mode Terang. Pilihan tema tersimpan otomatis di perangkat pengguna."
+    }
+  },
+  "roles_dan_hak_akses": {
+    "prinsip_keamanan": "Seluruh pemeriksaan hak akses dilakukan langsung di server pada setiap halaman dan aksi (bukan sekadar menyembunyikan tombol). Hanya pengurus Departemen Kompetisi dan Prestasi (KOMPRES_ADMIN) yang berwenang mengelola dokumen, memverifikasi laporan, mengelola peluang, monev, dan mentoring.",
+    "daftar_role": [
+      {
+        "kode_role": "KOMPRES_PENGURUS",
+        "nama_tampilan": "Pengurus (Kompres)",
+        "target_pengguna": "Seluruh pengurus aktif UKM PERISAI UMI.",
+        "ruang_kerja": "Ruang Pengurus (/)",
+        "izin_sistem": [
+          "kompres:self:read",
+          "kompres:self:write",
+          "opportunities:read"
+        ],
+        "dapat_dilakukan": [
+          "Masuk menggunakan ID PERISAI (PRN) atau email beserta kata sandi.",
+          "Melihat Beranda: progres lomba terbaru (Podium Stepper), total poin & peringkat sementara, grafik perkembangan poin 6 bulan, peluang segera tutup, dan spanduk peringatan Treatment H+14 (jika sedang aktif).",
+          "Melihat daftar dan detail peluang lomba, lalu memulai laporan langsung dari peluang tersebut.",
+          "Melaporkan keikutsertaan lomba baru (individu atau tim, dari peluang maupun input manual) pada tahap Submit, Finalis, atau Pemenang.",
+          "Menambahkan tahap lanjutan (misalnya dari Submit ke Finalis atau Pemenang) pada lomba yang sudah dilaporkan.",
+          "Memperbaiki dan mengirim ulang tahap yang ditolak oleh verifikator.",
+          "Melihat detail lomba dan berkas bukti milik sendiri atau lomba tim di mana dirinya terdaftar sebagai anggota.",
+          "Melihat rincian total poin gabungan (Lomba, Kegiatan, PDH, dan sanksi Treatment jika ada) serta riwayat mutasinya.",
+          "Mengisi dan memperbarui laporan Monev 2 bulanan (jumlah lomba terisi otomatis dari sistem), memberi rating keaktifan tim, dan menulis catatan sensitif opsional.",
+          "Mengajukan permintaan mentor/pendamping lomba, melihat jadwal pertemuan, dan memperbarui progres PR bimbingan.",
+          "Membaca kotak masuk notifikasi portal dan menandai sudah dibaca.",
+          "Melihat data profil diri, riwayat lomba, dan mengunduh/melihat sertifikat terverifikasi."
+        ],
+        "tidak_dapat_dilakukan": [
+          "Mengakses ruang admin Kompres (/kompres/*) atau ruang PSDM (/psdm/*).",
+          "Melihat laporan lomba atau berkas bukti milik pengurus lain yang bukan satu tim dengannya.",
+          "Memverifikasi laporan, mengelola peluang, mengubah katalog capaian/kategori, atau mengirim notifikasi keluar.",
+          "Mengedit tahap yang sudah berstatus Terverifikasi (harus meminta verifikator mencabut/menolak kembali jika ada kekeliruan).",
+          "Mengubah alamat email akun langsung dari Portal Kompres (perubahan email dilakukan lewat Portal PSDM/CMS)."
+        ]
+      },
+      {
+        "kode_role": "KOMPRES_ADMIN",
+        "nama_tampilan": "Admin Kompres",
+        "target_pengguna": "Kepala Departemen dan staf Departemen Kompetisi dan Prestasi (KOMPRES). Biasanya juga merangkap KOMPRES_PENGURUS agar tetap bisa melaporkan lombanya sendiri.",
+        "ruang_kerja": "Ruang Kompres (/kompres) + Ruang Pengurus (/) bila merangkap",
+        "izin_sistem": [
+          "kompres:read_all",
+          "kompres:verify",
+          "kompres:capaian:manage",
+          "kompres:categories:manage",
+          "kompres:report:read",
+          "kompres:notify",
+          "kompres:monev:manage",
+          "kompres:monev:read",
+          "kompres:monev:sensitive",
+          "kompres:mentoring:manage",
+          "kompres:aid:decide",
+          "opportunities:read",
+          "opportunities:create",
+          "opportunities:update",
+          "opportunities:delete"
+        ],
+        "dapat_dilakukan": [
+          "Melihat Dasbor Kompres (jumlah antrean verifikasi, lomba bulan ini, peluang segera tutup, dan grafik sebaran).",
+          "Membuka antrean verifikasi, memeriksa data serta pratinjau berkas bukti (gambar/PDF), lalu menyetujui (memilih capaian SOP) atau menolak (wajib catatan minimal 10 karakter) tahap laporan pengurus lain.",
+          "Mencabut verifikasi tahap yang sudah disetujui apabila ditemukan kekeliruan (poin dan prestasi otomatis ditarik kembali).",
+          "Menambah, mengubah, menerbitkan, mengarsipkan, menghapus peluang lomba, dan menyalin format pesan WhatsApp siap sebar.",
+          "Mengelola katalog capaian poin SOP (menambah, mengubah nilai poin untuk laporan baru, atau menonaktifkan capaian).",
+          "Mengelola daftar kategori lomba (menambah, mengatur urutan, menandai 5 bidang utama, atau menonaktifkan kategori).",
+          "Mengirim notifikasi portal & email massal/tertarget, memantau kuota harian Resend (maks 90/hari pada paket gratis), melihat gagal kirim, dan menandai alamat email bermasalah/pantulan.",
+          "Membuat, membuka, dan menutup sesi Monev 2 bulanan, memantau siapa yang belum mengisi, serta membuka catatan sensitif tim (setiap pembukaan tercatat di log audit).",
+          "Menerbitkan Rapor Merah bagi pengurus dengan 0–1 lomba, menjalankan evaluasi Treatment H+14, dan mencatat tindak lanjut.",
+          "Menetapkan dan menghapus PJ Kompres per departemen serta unit Trisula (One Team–One Departement).",
+          "Mengelola direktori mentor (alumni/pengurus/eksternal tanpa akun login), menugaskan mentor pada permintaan masuk, mencatat sesi pertemuan, dan memberikan PR."
+        ],
+        "tidak_dapat_dilakukan": [
+          "Memverifikasi (menyetujui/menolak) laporan lomba yang melibatkan dirinya sendiri baik sebagai pelapor maupun anggota tim — harus diverifikasi oleh verifikator Kompres lain.",
+          "Menetapkan nilai poin khusus untuk capaian berkode LAINNYA_PSDM (kewenangan khusus role KOMPRES_PSDM).",
+          "Menghapus kategori lomba secara permanen (hanya boleh dinonaktifkan agar data riwayat tetap utuh)."
+        ]
+      },
+      {
+        "kode_role": "KOMPRES_PSDM",
+        "nama_tampilan": "PSDM (Kompres)",
+        "target_pengguna": "Kepala Departemen dan staf PSDM yang berwenang menetapkan poin di luar tabel baku SOP.",
+        "ruang_kerja": "Ruang PSDM (/psdm/penetapan-poin) + Ruang Pengurus (/) bila merangkap",
+        "izin_sistem": [
+          "kompres:self:read",
+          "kompres:self:write",
+          "kompres:read_all",
+          "kompres:points:set",
+          "kompres:monev:read",
+          "opportunities:read"
+        ],
+        "dapat_dilakukan": [
+          "Melihat antrean tahap terverifikasi yang dipilih Kompres sebagai 'Capaian lain, poin ditetapkan PSDM' (LAINNYA_PSDM / status menunggu_penetapan).",
+          "Menetapkan nilai poin bulat (0–100) beserta alasan penetapan (minimal 5 karakter), yang otomatis dibagikan penuh ke setiap anggota tim ber-PRN.",
+          "Melihat riwayat penetapan poin khusus yang sudah diselesaikan.",
+          "Menjalankan seluruh aksi sebagai pengurus biasa bila juga memegang role KOMPRES_PENGURUS."
+        ],
+        "tidak_dapat_dilakukan": [
+          "Mengakses ruang kelola dokumen Kompres (/kompres/*).",
+          "Memverifikasi laporan lomba, menolak tahap, mengelola peluang, mengubah katalog SOP, atau mengelola sesi monev/mentoring."
+        ]
+      }
+    ],
+    "matriks_akses_fitur": [
+      {
+        "fitur": "Masuk & keluar portal (/masuk)",
+        "pengurus": "Ya",
+        "kompres_admin": "Ya",
+        "psdm": "Ya"
+      },
+      {
+        "fitur": "Beranda, Peluang, Lapor Lomba, Lomba Saya, Poin, Profil, Notifikasi",
+        "pengurus": "Ya",
+        "kompres_admin": "Ya (jika merangkap)",
+        "psdm": "Ya (jika merangkap)"
+      },
+      {
+        "fitur": "Isi Monev (/monev) & Ajukan Mentoring (/mentoring)",
+        "pengurus": "Ya",
+        "kompres_admin": "Ya (jika merangkap)",
+        "psdm": "Ya (jika merangkap)"
+      },
+      {
+        "fitur": "Verifikasi laporan tahap (/kompres/verifikasi)",
+        "pengurus": "Tidak",
+        "kompres_admin": "Ya (kecuali laporan sendiri/tim sendiri)",
+        "psdm": "Tidak"
+      },
+      {
+        "fitur": "Kelola peluang, kategori, katalog capaian, notifikasi keluar",
+        "pengurus": "Tidak",
+        "kompres_admin": "Ya",
+        "psdm": "Tidak"
+      },
+      {
+        "fitur": "Kelola Monev, Rapor Merah, PJ Departemen, Direktori & Sesi Mentoring",
+        "pengurus": "Tidak",
+        "kompres_admin": "Ya",
+        "psdm": "Tidak"
+      },
+      {
+        "fitur": "Penetapan poin khusus LAINNYA_PSDM (/psdm/penetapan-poin)",
+        "pengurus": "Tidak",
+        "kompres_admin": "Tidak",
+        "psdm": "Ya"
+      }
+    ]
+  },
+  "panduan_umum": {
+    "cara_masuk_portal": {
+      "rute": "/masuk",
+      "prasyarat": [
+        "Akun berstatus aktif di sistem keanggotaan PERISAI (M_Akun.is_active = 1 dan M_Anggota.status = 'aktif').",
+        "Memiliki minimal satu role modul Kompres (KOMPRES_PENGURUS, KOMPRES_ADMIN, atau KOMPRES_PSDM)."
+      ],
+      "langkah": [
+        "Buka alamat Portal Kompres di browser HP atau laptop; pengguna yang belum masuk otomatis diarahkan ke halaman /masuk.",
+        "Masukkan ID PERISAI (PRN) — huruf kecil atau spasi akan dinormalisasi otomatis — atau masukkan alamat email terdaftar.",
+        "Masukkan kata sandi akun Anda (gunakan ikon mata di kanan kolom untuk menampilkan/menyembunyikan kata sandi).",
+        "Selesaikan verifikasi keamanan Cloudflare Turnstile (aktif pada lingkungan produksi).",
+        "Tekan tombol 'Masuk'. Sistem mengarahkan Anda ke ruang kerja utama sesuai role (Beranda untuk Pengurus, Dasbor Kompres untuk Admin Kompres, atau Penetapan Poin untuk PSDM)."
+      ],
+      "batasan_keamanan": [
+        "Sesi berlaku selama 7 hari melalui cookie aman HttpOnly.",
+        "Percobaan masuk dibatasi maksimal 10 kali per menit per alamat IP (bila melebihi akan muncul peringatan tunggu 1 menit)."
+      ]
+    },
+    "cara_keluar_portal": {
+      "langkah": [
+        "Di laptop/desktop: klik tombol 'Keluar' di bagian bawah sidebar kiri.",
+        "Di HP: ketuk ikon keluar di pojok kanan atas header.",
+        "Sesi di server dihapus dan Anda dikembalikan ke halaman /masuk."
+      ]
+    },
+    "cara_pindah_ruang_kerja": {
+      "penjelasan": "Berlaku untuk pengguna yang memiliki lebih dari satu role (misalnya Admin Kompres sekaligus Pengurus, atau PSDM sekaligus Pengurus).",
+      "langkah": [
+        "Di laptop/desktop: pilih tab ruang (Pengurus / Kompres / PSDM) di bagian atas sidebar kiri.",
+        "Di HP: ketuk tombol nama ruang lain yang muncul di header bagian atas."
+      ]
+    },
+    "cara_ganti_tema": {
+      "langkah": [
+        "Ketuk ikon matahari/bulan pada top bar (desktop) atau header kanan atas (HP).",
+        "Tampilan langsung berpindah antara Mode Gelap dan Mode Terang tanpa memuat ulang halaman dan tersimpan di browser."
+      ]
+    },
+    "arti_status_dan_indikator": {
+      "podium_stepper": "Tiga anak tangga (Submit, Finalis, Pemenang) yang menunjukkan progres lomba Anda: terisi kuning = Terverifikasi, garis tepi = Menunggu verifikasi, penanda merah = Ditolak, redup = Belum dilaporkan.",
+      "status_verifikasi": [
+        {
+          "status": "Menunggu",
+          "arti": "Laporan baru dikirim atau baru diajukan ulang dan sedang berada di antrean verifikasi Kompres."
+        },
+        {
+          "status": "Terverifikasi",
+          "arti": "Disetujui Kompres. Poin (dan portofolio prestasi untuk tahap Pemenang) sudah dicatat. Tahap terkunci dan tidak bisa diubah langsung oleh pelapor."
+        },
+        {
+          "status": "Ditolak",
+          "arti": "Perlu perbaikan sesuai catatan verifikator. Pelapor dapat mengganti data/bukti lalu menekan 'Kirim ulang'."
+        }
+      ],
+      "indikator_monev": [
+        {
+          "indikator": "Merah (0–1 lomba)",
+          "arti": "Masuk Rapor Merah dan masa Treatment H+14. Wajib melaporkan lomba baru sebelum tenggat 14 hari agar tidak terkena sanksi otomatis -25 poin."
+        },
+        {
+          "indikator": "Kuning (2 lomba)",
+          "arti": "Sudah berpartisipasi namun disarankan menambah minimal 1 lomba lagi untuk mencapai zona aman."
+        },
+        {
+          "indikator": "Hijau (≥ 3 lomba)",
+          "arti": "Partisipasi berada pada zona aman periode berjalan."
+        }
+      ]
+    }
+  },
+  "panduan_aksi_pengurus": [
+    {
+      "id": "pengurus_beranda",
+      "judul": "Memantau Beranda dan Peringatan Treatment H+14",
+      "rute": "/",
+      "role": ["KOMPRES_PENGURUS"],
+      "ringkasan": "Halaman utama untuk memantau progres lomba terbaru, poin, peluang segera tutup, dan status Treatment.",
+      "langkah": [
+        "Jika Anda sedang masuk masa Treatment H+14 (Rapor Merah), spanduk peringatan merah muncul di bagian paling atas Beranda lengkap dengan sisa hari dan tanggal tenggat WITA. Ketuk tombol 'Lapor lomba sekarang' untuk segera melaporkan lomba baru.",
+        "Lihat panel Lomba Terbaru (Podium Stepper) untuk memantau tahap terakhir dan tekan tombol aksi cepat ('Laporkan lolos finalis', 'Laporkan hasil akhir', atau 'Perbaiki laporan').",
+        "Pantau kartu Total Poin Periode Ini (klik untuk melihat buku besar poin) dan Peringkat Sementara.",
+        "Periksa grafik perkembangan poin 6 bulan terakhir dan komposisi sumber poin (Lomba, Kegiatan, PDH).",
+        "Lihat bagian 'Segera tutup' untuk menemukan peluang lomba dengan batas pendaftaran terdekat."
+      ]
+    },
+    {
+      "id": "pengurus_lihat_peluang",
+      "judul": "Mencari dan Memilih Peluang Lomba",
+      "rute": "/peluang dan /peluang/[slug]",
+      "role": ["KOMPRES_PENGURUS"],
+      "ringkasan": "Mencari info lomba resmi dari Kompres dan langsung memulai laporan dari peluang tersebut.",
+      "langkah": [
+        "Buka menu 'Peluang' di sidebar atau bottom bar HP.",
+        "Gunakan kolom pencarian serta filter Kategori, Tingkat (Universitas/Regional/Nasional/Internasional), dan Status (Buka/Tutup).",
+        "Ketuk salah satu baris lomba untuk membuka halaman detail (/peluang/[slug]): baca deskripsi, tenggat pendaftaran WITA, tautan pendaftaran, dan tautan panduan.",
+        "Setelah mendaftar atau mengirim karya, ketuk tombol 'Lapor ikut serta' — sistem otomatis membuka form laporan dengan data lomba sudah terisi pada Langkah 1."
+      ]
+    },
+    {
+      "id": "pengurus_lapor_baru",
+      "judul": "Melaporkan Lomba Baru (Wizard 5 Langkah)",
+      "rute": "/lapor/baru",
+      "role": ["KOMPRES_PENGURUS"],
+      "ringkasan": "Pengganti Google Form keikutsertaan, finalis, dan pemenang. Laporan dapat dimulai langsung dari tahap mana pun (Submit, Finalis, atau Pemenang). Draf isian tersimpan otomatis di perangkat hingga berhasil dikirim.",
+      "langkah_wizard": [
+        {
+          "langkah": 1,
+          "nama": "Pilih lomba",
+          "isian": [
+            "Sumber lomba: pilih dari daftar peluang Kompres (otomatis mengisi judul, penyelenggara, kategori, dan tingkat) ATAU pilih 'Input manual (tidak terhubung ke peluang Kompres)' jika lomba berasal dari luar daftar peluang.",
+            "Judul kompetisi (wajib diisi jika input manual).",
+            "Penyelenggara (wajib/disarankan jika input manual).",
+            "Kategori lomba: pilih dari daftar baku (KTI/Essay, Debat, Poster, Business Plan, Videography, dll.) atau pilih 'Lainnya' lalu ketik manual.",
+            "Tingkat lomba (wajib): pilih salah satu dari 4 nilai baku — Universitas, Regional, Nasional, atau Internasional.",
+            "Jenis kegiatan: Lomba (default), Beasiswa, atau Pendanaan.",
+            "Judul karya (opsional, disarankan diisi).",
+            "Mode pelaksanaan (Daring / Luring) dan centang 'Dilaksanakan di luar kota' jika relevan."
+          ],
+          "catatan": "Jika memilih input manual (tidak terhubung ke peluang Kompres), Anda wajib mengunggah pamflet/brosur lomba pada Langkah 4 saat melaporkan tahap Submit."
+        },
+        {
+          "langkah": 2,
+          "nama": "Peserta (Individu atau Tim)",
+          "isian": [
+            "Pilih jenis peserta: 'Individu' (pelapor otomatis tercatat sebagai Ketua Tim) atau 'Tim'.",
+            "Jika memilih 'Tim': pelapor otomatis menjadi Ketua Tim. Tambahkan minimal 1 anggota lain dengan mencari anggota PERISAI aktif (berdasarkan nama, PRN, atau NIM) atau ketik nama manual untuk rekan non-PERISAI."
+          ],
+          "catatan": "Semua anggota tim ber-PRN akan melihat laporan ini di halaman Lomba Saya dan mendapat poin penuh saat terverifikasi. Rekan non-PERISAI tetap tercatat di daftar tim namun tidak menerima poin. Ketua Tim pada lomba beregu mendapat bonus +10 poin sekali per lomba."
+        },
+        {
+          "langkah": 3,
+          "nama": "Tahap yang dilaporkan",
+          "isian": [
+            "Pilih tahap: 'Submit karya / pendaftaran', 'Lolos finalis', atau 'Pemenang / penghargaan'. (Anda boleh langsung memilih Finalis atau Pemenang jika baru melapor setelah pengumuman).",
+            "Tanggal (YYYY-MM-DD): tanggal submit atau tanggal pengumuman tahap tersebut.",
+            "Khusus tahap Pemenang (wajib): pilih Kode Peringkat (Juara 1, Juara 2, Juara 3, Juara harapan, atau Penghargaan khusus seperti Best Paper/Favorit) dan ketik Label Peringkat (misalnya 'Juara 1' atau 'Best Presentation')."
+          ]
+        },
+        {
+          "langkah": 4,
+          "nama": "Unggah bukti",
+          "syarat_berkas": {
+            "submit_dari_peluang": "Wajib: Bukti submit (maks 1). Opsional: Pamflet (maks 1).",
+            "submit_input_manual": "Wajib: Bukti submit (maks 1) DAN Pamflet/brosur lomba (maks 1).",
+            "finalis": "Wajib: Bukti lolos finalis (maks 1).",
+            "pemenang": "Wajib: Sertifikat penyelenggara (maks 1) DAN Foto dokumentasi (1–5 berkas). Opsional: Berkas karya yang dimenangkan (maks 1)."
+          },
+          "aturan_file": "Format: JPG, PNG, WebP, GIF, AVIF, atau PDF (SVG ditolak). Ukuran maksimal 10 MB per berkas. Gambar besar (>1920px atau >900 KB, selain GIF) otomatis dikompres ke WebP di browser sebelum diunggah. Semua bukti disimpan di penyimpanan privat."
+        },
+        {
+          "langkah": 5,
+          "nama": "Tinjau dan kirim",
+          "isian": [
+            "Periksa seluruh ringkasan data lomba, anggota tim, tahap, dan berkas bukti.",
+            "Jika muncul peringatan duplikat (salah satu anggota tim sudah terdaftar di peluang yang sama), pastikan bukan laporan ganda lalu konfirmasi bila memang tim/karya berbeda.",
+            "Tekan tombol 'Kirim laporan'. Status berubah menjadi Menunggu verifikasi Kompres. Jika Anda sedang dalam masa Treatment H+14, laporan baru ini langsung meluluskan Treatment Anda."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pengurus_lomba_saya",
+      "judul": "Melacak Lomba Saya, Tambah Tahap Lanjutan, dan Perbaiki Penolakan",
+      "rute": "/lomba-saya dan /lomba-saya/[id]",
+      "role": ["KOMPRES_PENGURUS"],
+      "ringkasan": "Melihat seluruh lomba yang diikuti (individu maupun tim), melaporkan perkembangan tahap baru, dan mengirim ulang tahap yang ditolak.",
+      "aksi_tersedia": [
+        {
+          "nama_aksi": "Menambah tahap lanjutan (misalnya Submit → Finalis → Pemenang)",
+          "langkah": [
+            "Buka menu 'Lomba saya' lalu pilih lomba terkait.",
+            "Pada halaman detail (/lomba-saya/[id]), buka bagian 'Tambah tahap baru' (hanya tahap yang belum pernah dilaporkan yang muncul).",
+            "Pilih tahap berikutnya (Finalis atau Pemenang), isi tanggal, isi peringkat (jika Pemenang), unggah berkas wajib tahap tersebut, lalu tekan tombol kirim."
+          ]
+        },
+        {
+          "nama_aksi": "Memperbaiki dan mengirim ulang tahap yang ditolak",
+          "langkah": [
+            "Buka detail lomba yang memiliki lencana status 'Ditolak'.",
+            "Baca kotak catatan penolakan dari verifikator Kompres.",
+            "Pada panel 'Perbaiki dan kirim ulang', ubah tanggal/peringkat atau ganti/tambahkan berkas bukti sesuai arahan verifikator.",
+            "Tekan tombol 'Kirim ulang'. Status kembali menjadi 'Menunggu' untuk ditinjau ulang Kompres."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pengurus_poin",
+      "judul": "Melihat Total Poin, Peringkat, dan Buku Besar Mutasi",
+      "rute": "/poin",
+      "role": ["KOMPRES_PENGURUS"],
+      "ringkasan": "Memantau total poin gabungan periode aktif dari 3 sumber (Lomba, Kegiatan, PDH) beserta potongan sanksi Treatment H+14 jika ada.",
+      "langkah": [
+        "Buka menu 'Poin' di sidebar atau bottom bar HP.",
+        "Lihat angka total poin periode aktif, peringkat sementara, rincian per sumber, serta grafik tren bulanan.",
+        "Gunakan filter sumber (Semua / Lomba / Kegiatan / PDH) untuk menelusuri riwayat setiap penambahan (+poin) maupun pengurangan (-25 sanksi Treatment)."
+      ]
+    },
+    {
+      "id": "pengurus_monev",
+      "judul": "Mengisi Monev 2 Bulanan dan Menangani Masa Treatment H+14",
+      "rute": "/monev",
+      "role": ["KOMPRES_PENGURUS"],
+      "ringkasan": "Melaporkan kendala, rencana lomba berikutnya, dan rating keaktifan tim saat sesi Monev dibuka oleh Kompres.",
+      "langkah": [
+        "Buka menu 'Monev' di sidebar desktop atau tombol pintasan 'Monev' di Beranda HP.",
+        "Periksa kartu 'Lomba tercatat periode ini' dan 'Status indikator' Anda (Merah: 0–1 lomba, Kuning: 2 lomba, Hijau: ≥ 3 lomba — terisi otomatis dari data sistem).",
+        "Jika ada sesi Monev yang sedang dibuka, isi 'Kendala utama' (min 5 karakter) dan 'Rencana keikutsertaan lomba berikutnya' (min 5 karakter).",
+        "Centang opsi 'Saya membutuhkan pendampingan / mentor dari Kompres' jika ingin dihubungi PJ/Kompres.",
+        "Jika Anda mengikuti lomba tim pada periode ini, berikan rating keaktifan tim (1 sampai 5) dan ringkasan progres opsional.",
+        "Opsional: isi 'Catatan sensitif internal tim' bila ada kendala sensitif (hanya dapat dibuka admin Kompres berizin khusus dan setiap pembukaan dicatat di log audit).",
+        "Tekan 'Kirim laporan monev'. Selama sesi masih dibuka, Anda tetap bisa memperbarui isian.",
+        "Jika indikator Anda Merah (0–1 lomba), status Treatment H+14 langsung aktif. Laporkan minimal 1 lomba baru di /lapor/baru sebelum tenggat 14 hari agar status berubah menjadi Lulus Treatment dan terhindar dari sanksi otomatis -25 poin."
+      ]
+    },
+    {
+      "id": "pengurus_mentoring",
+      "judul": "Mengajukan Mentor dan Memperbarui PR Mentoring",
+      "rute": "/mentoring",
+      "role": ["KOMPRES_PENGURUS"],
+      "ringkasan": "Mengajukan bimbingan mentor/pendamping lomba ke Kompres, memantau jadwal sesi, dan menyelesaikan PR tindak lanjut.",
+      "langkah": [
+        "Buka menu 'Mentoring' di sidebar desktop atau pintasan 'Mentoring' di Beranda HP.",
+        "Tekan tombol 'Ajukan mentor', lalu pilih jenis pendampingan ('Permintaan mentor karya' atau 'Pendamping lomba').",
+        "Isi judul lomba, bidang lomba, target tanggal submit (sesuai SOP Kompres F disarankan ≥ 14 hari sebelum submit; jika kurang dari 14 hari akan muncul peringatan namun tetap bisa diajukan), hubungkan ke lomba saya (opsional), tautan draf karya/Google Docs (opsional), dan kebutuhan bimbingan.",
+        "Tekan 'Kirim permintaan mentor'. Pantau penugasan mentor dan jadwal pertemuan (daring/luring) pada daftar riwayat di bawahnya.",
+        "Setelah sesi pertemuan berjalan dan Kompres mencatat PR/tindak lanjut, masukkan tautan hasil revisi (opsional) lalu tekan 'Kerjakan' atau 'Tandai selesai' pada masing-masing PR."
+      ]
+    },
+    {
+      "id": "pengurus_notifikasi_dan_profil",
+      "judul": "Membaca Kotak Masuk Notifikasi dan Melihat Profil / Sertifikat",
+      "rute": "/notifikasi dan /profil",
+      "role": ["KOMPRES_PENGURUS"],
+      "langkah": [
+        "Notifikasi (/notifikasi): buka dari ikon lonceng di header/sidebar untuk melihat tanda terima laporan, hasil verifikasi (disetujui/ditolak), penetapan poin PSDM, dan pengumuman Kompres. Ketuk 'Tandai dibaca' atau 'Tandai semua dibaca'.",
+        "Profil (/profil): buka dari avatar inisial di pojok kanan atas atau menu sidebar untuk melihat identitas keanggotaan (PRN, NIM, prodi, fakultas, departemen, jabatan), riwayat lomba terbaru, dan daftar sertifikat pemenang terverifikasi yang dapat dibuka secara aman."
+      ]
+    }
+  ],
+  "panduan_aksi_admin_kompres": [
+    {
+      "id": "kompres_dasbor",
+      "judul": "Memantau Dasbor Kompres",
+      "rute": "/kompres",
+      "role": ["KOMPRES_ADMIN"],
+      "langkah": [
+        "Masuk ke Ruang Kompres (/kompres).",
+        "Pantau tiga metrik utama: jumlah tahap Menunggu Verifikasi, jumlah lomba dilaporkan bulan ini, dan jumlah peluang yang tutup dalam 7 hari ke depan.",
+        "Analisis grafik tren partisipasi bulanan, komposisi status verifikasi, serta grafik batang per kategori dan departemen.",
+        "Di tampilan HP, gunakan baris pintasan cepat di bawah ringkasan angka untuk langsung menuju Kelola Monev, Rapor Merah, PJ Departemen, Mentoring, Kategori, Capaian, atau Notifikasi Keluar."
+      ]
+    },
+    {
+      "id": "kompres_verifikasi",
+      "judul": "Memverifikasi Laporan Tahap (Setujui, Tolak, atau Cabut)",
+      "rute": "/kompres/verifikasi dan /kompres/verifikasi/[idTahap]",
+      "role": ["KOMPRES_ADMIN"],
+      "aturan_penting": [
+        "Verifikator DILARANG memverifikasi laporan yang melibatkan dirinya sendiri (sebagai pelapor atau anggota tim). Tombol aksi otomatis dinonaktifkan di server dan harus diproses verifikator Kompres lain.",
+        "Seluruh perubahan saat menyetujui/menolak/mencabut dijalankan dalam 1 transaksi atomik beserta pencatatan log audit dan pengiriman notifikasi ke seluruh anggota tim."
+      ],
+      "langkah": [
+        "Buka menu 'Verifikasi' (/kompres/verifikasi). Antrean diurutkan dari laporan terlama; gunakan filter Tahap (Submit/Finalis/Pemenang) atau Departemen bila perlu.",
+        "Klik salah satu baris untuk membuka layar tinjau (/kompres/verifikasi/[idTahap]). Di desktop data tampil di kiri dan pratinjau berkas di kanan; di HP gunakan tab 'Data' dan 'Bukti'.",
+        "Periksa keaslian bukti (bukti submit, bukti finalis, sertifikat, dokumentasi, dan pamflet).",
+        "Untuk MENYETUJUI: pilih satu capaian dari katalog SOP (sistem memberikan saran otomatis sesuai tingkat & peringkat, namun keputusan final ada di verifikator). Periksa pratinjau poin per anggota tim (termasuk bonus Ketua Tim +10 untuk lomba tim). Klik 'Setujui'. Jika tahap adalah Pemenang, data otomatis masuk ke tabel portofolio T_Prestasi. Jika capaian adalah LAINNYA_PSDM, status poin menjadi 'menunggu_penetapan' untuk diputuskan PSDM.",
+        "Untuk MENOLAK (atau MENCABUT tahap yang terlanjur terverifikasi): tulis catatan alasan minimal 10 karakter yang jelas agar pelapor tahu apa yang harus diperbaiki, lalu klik 'Tolak dan beri catatan'. Jika mencabut tahap terverifikasi, poin dan prestasi terkait otomatis dihapus bersih."
+      ]
+    },
+    {
+      "id": "kompres_kelola_peluang",
+      "judul": "Mengelola Peluang Lomba (Input Dua Pintu dengan Web Sistem Informasi)",
+      "rute": "/kompres/peluang, /kompres/peluang/baru, dan /kompres/peluang/[id]",
+      "role": ["KOMPRES_ADMIN"],
+      "langkah": [
+        "Buka menu 'Peluang' di Ruang Kompres (/kompres/peluang). Anda bisa memfilter berdasarkan pencarian, status publikasi (Terbit/Draf/Arsip), atau centang 'Perlu dilengkapi kategori' untuk peluang yang masuk dari CMS tanpa kategori.",
+        "Klik 'Tambah peluang' (/kompres/peluang/baru) untuk menambah info lomba baru. Isi Nama kompetisi, Penyelenggara, Tipe (Lomba/Beasiswa/Seminar), Kategori baku, Tingkat (Universitas/Regional/Nasional/Internasional), Jenis peserta (opsional), Tanggal batas pendaftaran (WITA), Deskripsi, Tautan pendaftaran/panduan (opsional), dan unggah Poster (opsional, disimpan di bucket publik).",
+        "Pilih status 'Terbit' agar peluang langsung tampil di Portal Kompres dan Web Sistem Informasi, lalu simpan.",
+        "Pada daftar atau detail peluang, gunakan tombol 'Salin teks' untuk menyalin pesan pengumuman lomba siap sebar ke grup WhatsApp komunitas.",
+        "Jika mengedit peluang yang baru saja diubah orang lain secara bersamaan (di Kompres atau CMS), sistem akan mendeteksi konflik waktu ubah dan meminta Anda memuat ulang halaman sebelum menyimpan."
+      ]
+    },
+    {
+      "id": "kompres_capaian",
+      "judul": "Mengelola Katalog Capaian dan Poin SOP",
+      "rute": "/kompres/capaian",
+      "role": ["KOMPRES_ADMIN"],
+      "catatan": "Mengubah nilai poin di katalog hanya berlaku untuk verifikasi baru ke depan; poin yang sudah diberikan sebelumnya tidak berubah karena tersimpan sebagai snapshot di T_Poin_Lomba.",
+      "langkah": [
+        "Buka menu 'Capaian' (/kompres/capaian).",
+        "Tinjau daftar capaian bersumber dari SOP PSDM Lampiran I Tabel C (mis. INTL_JUARA 75, PIMNAS_MEDALI 50, JUARA_NASIONAL 25, LAINNYA_PSDM null/ditetapkan PSDM, TANPA_POIN 0).",
+        "Klik tambah atau ubah untuk menyesuaikan nama, tahap, nilai poin, referensi SOP, urutan, atau status aktif/nonaktif lalu simpan."
+      ]
+    },
+    {
+      "id": "kompres_kategori",
+      "judul": "Mengelola Kategori Lomba",
+      "rute": "/kompres/kategori",
+      "role": ["KOMPRES_ADMIN"],
+      "catatan": "Kategori tidak pernah dihapus permanen agar laporan lama tidak rusak; cukup dinonaktifkan.",
+      "langkah": [
+        "Buka menu 'Kategori' (/kompres/kategori).",
+        "Tambah kategori baru atau ubah kategori yang ada (nama, nomor urutan, centang 'Bidang utama' untuk 5 bidang utama organisasi, dan status aktif).",
+        "Simpan perubahan; daftar kategori di form peluang dan wizard lapor langsung terbarui."
+      ]
+    },
+    {
+      "id": "kompres_notifikasi",
+      "judul": "Mengirim dan Memantau Notifikasi Keluar (Portal + Email)",
+      "rute": "/kompres/notifikasi dan /kompres/notifikasi/baru",
+      "role": ["KOMPRES_ADMIN"],
+      "langkah": [
+        "Buka menu 'Notifikasi' (/kompres/notifikasi) untuk memantau jumlah email terkirim hari ini terhadap batas aman harian (MAIL_DAILY_CAP = 90/hari untuk Resend; atau 400/hari bila memakai fallback SMTP), daftar antrean, daftar gagal kirim, dan daftar alamat email bermasalah.",
+        "Klik 'Kirim pesan' (/kompres/notifikasi/baru) untuk mengirim pesan baru.",
+        "Pilih target penerima: Semua pengurus aktif, Satu departemen, Peserta pada satu lomba, atau Pilih anggota manual. Anda juga bisa menambahkan alamat email luar (mis. mentor alumni).",
+        "Periksa pratinjau jumlah penerima valid dan penanda email bermasalah.",
+        "Isi Judul (min 3 karakter), Isi pesan (min 10 karakter — jangan tulis kata sandi atau data sensitif monev), Tautan opsional, dan Jadwal kirim WITA (opsional).",
+        "Klik kirim. Pesan masuk ke kotak masuk portal penerima sekaligus antrean pengiriman email (dijalankan otomatis tiap 5 menit lewat Cron Trigger, menghormati jam tenang 21.00–07.00 WITA untuk pengingat).",
+        "Jika petugas menemukan email pantulan (bounce) di dashboard Resend, catat alamat tersebut di panel 'Tandai email bermasalah' agar sistem tidak terus gagal mengirim ke alamat itu."
+      ]
+    },
+    {
+      "id": "kompres_monev",
+      "judul": "Mengelola Sesi Monev 2 Bulanan dan Catatan Sensitif",
+      "rute": "/kompres/monev",
+      "role": ["KOMPRES_ADMIN"],
+      "langkah": [
+        "Buka menu 'Monev' (/kompres/monev).",
+        "Klik 'Buat sesi monev', isi nomor monev, judul sesi (mis. 'Monev Ke-1 (2 Bulanan)'), rentang tanggal jendela data, tenggat pengisian, dan catatan singkat. Patokan indikator baku otomatis memakai Merah (0–1 lomba), Kuning (2 lomba), Hijau (≥ 3 lomba) dengan masa Treatment 14 hari.",
+        "Klik 'Buat dan buka sesi' agar form langsung tersedia di halaman /monev pengurus.",
+        "Pantau ringkasan Sudah Isi / Belum Isi serta grafik distribusi Merah/Kuning/Hijau. Gunakan filter ('Semua', 'Belum isi', 'Merah (0–1)', 'Kuning (2)', 'Hijau (≥ 3)') untuk menindaklanjuti pengurus.",
+        "Jika ada pengurus yang mengisi catatan sensitif internal tim, klik 'Buka catatan sensitif (diaudit)' untuk membacanya — setiap pembukaan otomatis dicatat ke log audit.",
+        "Gunakan tombol 'Tutup sesi' setelah periode pengisian berakhir, lalu klik 'Terbitkan Rapor Merah (0–1 lomba)' untuk memasukkan seluruh pengurus berindikator Merah (termasuk yang belum mengisi monev) ke daftar Treatment H+14."
+      ]
+    },
+    {
+      "id": "kompres_rapor_merah",
+      "judul": "Mengelola Rapor Merah & Evaluasi Treatment H+14 (-25 Poin)",
+      "rute": "/kompres/monev/rapor-merah",
+      "role": ["KOMPRES_ADMIN"],
+      "langkah": [
+        "Buka menu 'Rapor Merah' (/kompres/monev/rapor-merah).",
+        "Pantau 4 kartu ringkasan: Dalam Treatment H+14, Lulus Treatment, Gagal (-25 poin), dan Total Sanksi Otomatis.",
+        "Gunakan tombol 'Evaluasi H+14 sekarang' kapan saja untuk mengecek status terbaru (evaluasi ini juga berjalan otomatis lewat cron dan saat halaman dibuka): pengurus yang sudah lapor lomba baru otomatis lulus, sedangkan yang melewati tenggat H+14 tanpa pembaruan otomatis terkena sanksi -25 poin.",
+        "Gunakan filter status ('Semua', 'Dalam Treatment', 'Gagal / -25 poin', 'Lulus') untuk memantau progres.",
+        "Isi dan simpan catatan tindak lanjut pada masing-masing baris (misalnya hasil pendampingan PJ atau penyerahan laporan gagal Treatment ke PSDM)."
+      ]
+    },
+    {
+      "id": "kompres_pj_departemen",
+      "judul": "Menetapkan PJ Kompres per Departemen & Trisula",
+      "rute": "/kompres/pj-departemen",
+      "role": ["KOMPRES_ADMIN"],
+      "langkah": [
+        "Buka menu 'PJ Departemen' (/kompres/pj-departemen).",
+        "Periksa spanduk daftar departemen yang belum memiliki PJ pada periode aktif.",
+        "Pada form 'Tetapkan PJ Kompres', pilih Pengurus PJ, pilih Jenis Unit ('Departemen' atau 'Trisula'), pilih Departemen binaan atau ketik unit Trisula (mis. 'Trisula — Sekretaris Umum'), tambahkan catatan opsional, lalu klik 'Tambah PJ'.",
+        "Pantau daftar PJ aktif beserta jumlah lomba yang sudah tercatat pada masing-masing departemen (program One Team–One Departement). Klik 'Hapus' jika penugasan berubah."
+      ]
+    },
+    {
+      "id": "kompres_mentoring",
+      "judul": "Mengelola Direktori Mentor, Penugasan, Sesi Pertemuan, dan PR",
+      "rute": "/kompres/mentoring",
+      "role": ["KOMPRES_ADMIN"],
+      "catatan": "Mentor (alumni, pengurus, atau eksternal) tersimpan di tabel M_Mentor tanpa akun login portal. Seluruh pencatatan penugasan, sesi, dan PR dilakukan oleh Kompres.",
+      "langkah": [
+        "Buka menu 'Mentoring' (/kompres/mentoring).",
+        "Tab 'Direktori mentor': tambahkan data mentor baru (kategori Alumni PERISAI / Pengurus aktif / Mentor eksternal, nama lengkap, bidang keahlian, generasi/instansi, nomor WhatsApp, email, catatan). Anda juga dapat menonaktifkan/mengaktifkan kembali mentor kapan saja.",
+        "Tab 'Permintaan pendampingan': tinjau permintaan yang masuk dari pengurus (perhatikan lencana 'Melewati H-14' bila pengajuan kurang dari 14 hari sebelum submit serta tautan draf karya).",
+        "Pilih mentor dari dropdown 'Tugaskan mentor', ubah status (Menunggu penugasan → Dijadwalkan → Sedang berjalan → Selesai / Ditolak), isi Catatan Kompres, lalu klik 'Simpan'.",
+        "Klik 'Tambah sesi' pada permintaan terkait untuk mencatat jadwal pertemuan (tanggal, jam WITA, mode Daring/Luring, lokasi atau tautan Zoom/Meet, dan ringkasan pertemuan).",
+        "Pada setiap sesi pertemuan, klik 'Tambah PR' untuk memberikan tugas tindak lanjut beserta tenggatnya. Status pengerjaan PR dan tautan hasil dari pengurus akan langsung terlihat di daftar PR sesi."
+      ]
+    }
+  ],
+  "panduan_aksi_psdm": [
+    {
+      "id": "psdm_penetapan_poin",
+      "judul": "Menetapkan Poin Khusus Capaian di Luar Tabel SOP (LAINNYA_PSDM)",
+      "rute": "/psdm/penetapan-poin",
+      "role": ["KOMPRES_PSDM"],
+      "ringkasan": "Memproses tahap lomba yang sudah diverifikasi Kompres tetapi capaiannya tidak tercantum di Tabel C SOP sehingga poinnya harus ditetapkan oleh PSDM (SOP Pasal 7 ayat 3).",
+      "langkah": [
+        "Masuk ke Ruang PSDM (/psdm/penetapan-poin).",
+        "Pada bagian 'Menunggu penetapan poin', tinjau detail lomba, tingkat, tahap, label peringkat, daftar anggota tim (ber-PRN dan non-PERISAI), serta catatan verifikator Kompres.",
+        "Masukkan nilai poin bilangan bulat antara 0 sampai 100 (nilai 0 berarti sah tanpa penambahan poin).",
+        "Tuliskan alasan penetapan minimal 5 karakter (contoh: 'Juara harapan 1 nasional setara apresiasi khusus sesuai rapat PSDM').",
+        "Periksa daftar penerima poin (setiap anggota tim ber-PRN otomatis menerima poin penuh; anggota non-PERISAI tidak menerima poin).",
+        "Klik 'Tetapkan poin'. Sistem mencatat poin ke T_Poin_Lomba, mengubah status tahap menjadi selesai, mencatat audit log, dan mengirim notifikasi ke anggota tim.",
+        "Pantau riwayat penetapan yang sudah diselesaikan pada bagian bawah halaman."
+      ]
+    }
+  ],
+  "referensi_aturan_penting": {
+    "katalog_poin_sop_awal": [
+      { "kode": "INTL_JUARA", "nama": "Juara atau medali tingkat internasional", "tahap": "pemenang", "poin": 75, "ref_sop": "C.1" },
+      { "kode": "PIMNAS_MEDALI", "nama": "Medali atau juara PIMNAS / kompetisi puncak Kemendikbudristek", "tahap": "pemenang", "poin": 50, "ref_sop": "C.2" },
+      { "kode": "PILMAPRES_NAS_123", "nama": "Juara 1/2/3 PILMAPRES tingkat nasional", "tahap": "pemenang", "poin": 40, "ref_sop": "C.3" },
+      { "kode": "DELEGASI", "nama": "Lolos delegasi ke PIMNAS, EXPO, ABDIDAYA, PILMAPRES nasional, atau event internasional", "tahap": "finalis", "poin": 30, "ref_sop": "C.4" },
+      { "kode": "JUARA_NASIONAL", "nama": "Juara lomba tingkat nasional (esai, KTI, debat, dll.)", "tahap": "pemenang", "poin": 25, "ref_sop": "C.6" },
+      { "kode": "LOLOS_PENDANAAN", "nama": "Lolos pendanaan Kemendikbudristek (PKM, P2MW, PPK Ormawa) atau NUDC, ONMIPA, KDMI, KBMK", "tahap": "finalis", "poin": 25, "ref_sop": "C.7" },
+      { "kode": "JUARA_REGIONAL", "nama": "Juara lomba tingkat regional / provinsi", "tahap": "pemenang", "poin": 15, "ref_sop": "C.9" },
+      { "kode": "JUARA_UNIVERSITAS", "nama": "Juara lomba tingkat universitas / lokal", "tahap": "pemenang", "poin": 10, "ref_sop": "C.12" },
+      { "kode": "SUBMIT_NASIONAL", "nama": "Submit proposal tingkat nasional, pameran lokal, atau artikel media massa", "tahap": "submit", "poin": 10, "ref_sop": "C.13" },
+      { "kode": "LUAR_BIDANG_UTAMA", "nama": "Ikut atau juara lomba di luar lima bidang utama, masih dalam lingkup riset", "tahap": "pemenang", "poin": 7, "ref_sop": "C.14" },
+      { "kode": "LAINNYA_PSDM", "nama": "Capaian lain, poin ditetapkan PSDM", "tahap": "pemenang", "poin": null, "ref_sop": "Pasal 7 ayat 3" },
+      { "kode": "TANPA_POIN", "nama": "Tidak mendapat poin (mis. ikut serta saja)", "tahap": "submit", "poin": 0, "ref_sop": "-" }
+    ],
+    "aturan_poin_tim_dan_bonus": [
+      "Setiap anggota tim yang memiliki ID PERISAI (PRN) aktif mendapat poin PENUH dari capaian yang dipilih verifikator.",
+      "Anggota tim non-PERISAI tidak mendapat poin.",
+      "Bonus Ketua Tim sebesar +10 poin (SOP Tabel D no. 4) diberikan 1 kali per lomba tim pada tahap pertama yang terverifikasi. Tidak berlaku untuk lomba individu.",
+      "Poin tahap bersifat menumpuk per tahap terverifikasi sesuai capaian masing-masing tahap."
+    ],
+    "aturan_monev_dan_treatment": [
+      "Tidak ada target angka minimal terpisah; evaluasi menggunakan indikator Merah (0–1 lomba), Kuning (2 lomba), dan Hijau (≥ 3 lomba).",
+      "Pengurus berindikator Merah (0 maupun 1 lomba) masuk Rapor Merah dan masa Treatment selama 14 hari kalender (H+14).",
+      "Jika pengurus melaporkan minimal 1 lomba baru di web sebelum tenggat H+14, status otomatis menjadi Lulus Treatment tanpa pengurangan poin.",
+      "Jika melewati tenggat H+14 tanpa pembaruan laporan lomba baru, sistem otomatis menerapkan sanksi -25 poin pada periode aktif."
+    ],
+    "aturan_berkas_unggah": {
+      "format_diizinkan": ["JPG/JPEG", "PNG", "WebP", "GIF", "AVIF", "PDF"],
+      "format_ditolak": ["SVG (alasan keamanan)"],
+      "ukuran_maksimal": "10 MB per berkas",
+      "kompresi_otomatis": "Gambar selain GIF dengan lebar/tinggi > 1920px atau ukuran > 900 KB otomatis dikompres ke WebP di perangkat sebelum diunggah.",
+      "privasi": "Seluruh bukti lomba, sertifikat, karya, dan dokumentasi disimpan di bucket privat Backblaze B2 (atau R2) dan hanya dapat dibuka melalui /api/berkas/[id] oleh pelapor, anggota tim, verifikator Kompres, atau PSDM."
+    }
+  },
+  "daftar_halaman_dan_rute": {
+    "rute_aktif": [
+      { "rute": "/masuk", "area": "Publik", "role": "Semua", "fungsi": "Halaman masuk portal" },
+      { "rute": "/", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Beranda pengurus + Podium Stepper + Alert Treatment H+14 + Grafik poin" },
+      { "rute": "/peluang", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Daftar peluang lomba + filter" },
+      { "rute": "/peluang/[slug]", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Detail peluang + tombol Lapor ikut serta" },
+      { "rute": "/lapor/baru", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Wizard 5 langkah lapor lomba baru" },
+      { "rute": "/lomba-saya", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Daftar seluruh lomba individu & tim saya" },
+      { "rute": "/lomba-saya/[id]", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Detail lomba, tambah tahap baru, perbaiki & kirim ulang" },
+      { "rute": "/poin", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Ringkasan poin gabungan, grafik, dan buku besar mutasi" },
+      { "rute": "/monev", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Pengisian Monev 2 bulanan, indikator Merah/Kuning/Hijau, dan status Treatment" },
+      { "rute": "/mentoring", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Ajukan mentor/pendamping, lihat jadwal sesi, dan update PR" },
+      { "rute": "/notifikasi", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Kotak masuk notifikasi portal" },
+      { "rute": "/profil", "area": "Pengurus", "role": "KOMPRES_PENGURUS", "fungsi": "Profil diri, riwayat lomba, dan sertifikat terverifikasi" },
+      { "rute": "/kompres", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Dasbor admin Kompres + grafik + pintasan" },
+      { "rute": "/kompres/verifikasi", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Antrean verifikasi tahap lomba" },
+      { "rute": "/kompres/verifikasi/[idTahap]", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Panel tinjau data, pratinjau bukti, dan keputusan verifikasi" },
+      { "rute": "/kompres/peluang", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Daftar & pengelolaan peluang lomba" },
+      { "rute": "/kompres/peluang/baru", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Form tambah peluang lomba baru" },
+      { "rute": "/kompres/peluang/[id]", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Form ubah peluang & salin teks WhatsApp" },
+      { "rute": "/kompres/capaian", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Kelola katalog capaian poin SOP" },
+      { "rute": "/kompres/kategori", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Kelola daftar kategori lomba" },
+      { "rute": "/kompres/notifikasi", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Dasbor notifikasi keluar, kuota Resend (90/hari), dan email bermasalah" },
+      { "rute": "/kompres/notifikasi/baru", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Form kirim notifikasi portal & email" },
+      { "rute": "/kompres/monev", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Kelola sesi Monev 2 bulanan, distribusi indikator, catatan sensitif" },
+      { "rute": "/kompres/monev/rapor-merah", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Kelola Rapor Merah, evaluasi Treatment H+14, sanksi -25 poin" },
+      { "rute": "/kompres/pj-departemen", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Penugasan PJ Kompres per departemen & Trisula" },
+      { "rute": "/kompres/mentoring", "area": "Kompres", "role": "KOMPRES_ADMIN", "fungsi": "Direktori mentor, penugasan, sesi pertemuan, dan PR" },
+      { "rute": "/psdm/penetapan-poin", "area": "PSDM", "role": "KOMPRES_PSDM", "fungsi": "Antrean & riwayat penetapan poin khusus LAINNYA_PSDM" }
+    ],
+    "rute_mendatang_v3": [
+      { "rute": "/bantuan dan /kompres/bantuan", "fungsi": "Pengajuan bantuan administrasi Rp100.000 dan pencatatan setoran 10%" },
+      { "rute": "/bimtek", "fungsi": "Permintaan bimtek setelah lolos finalis terverifikasi" },
+      { "rute": "/peringkat", "fungsi": "Papan peringkat penuh periode aktif" },
+      { "rute": "/kompres/rekap", "fungsi": "Rekap dan ekspor laporan lintas periode" }
+    ]
+  },
+  "pertanyaan_umum_dan_solusi": [
+    {
+      "pertanyaan": "Saya tidak bisa masuk, muncul pesan 'ID PERISAI/email atau kata sandi salah'. Apa yang harus dicek?",
+      "solusi": "Pastikan penulisan ID PERISAI (PRN) atau email benar, akun Anda berstatus aktif di data keanggotaan, dan Anda sudah ditetapkan minimal satu role modul Kompres. Jika lupa kata sandi, hubungi admin PSDM/CMS untuk reset kata sandi."
+    },
+    {
+      "pertanyaan": "Lomba yang saya ikuti tidak ada di daftar Peluang Kompres. Bagaimana cara melaporkannya?",
+      "solusi": "Pada Langkah 1 di /lapor/baru, pilih 'Input manual (tidak terhubung ke peluang Kompres)', lalu ketik judul lomba, penyelenggara, kategori, dan tingkatnya. Pada Langkah 4 (jika tahap Submit), pastikan Anda juga mengunggah pamflet atau brosur lomba."
+    },
+    {
+      "pertanyaan": "Saya langsung menang lomba dan belum pernah melapor tahap Submit atau Finalis. Apakah harus lapor dari Submit dulu?",
+      "solusi": "Tidak perlu. Anda boleh langsung memilih tahap 'Pemenang / penghargaan' saat membuat laporan baru di /lapor/baru, lalu unggah sertifikat dan dokumentasi kegiatan."
+    },
+    {
+      "pertanyaan": "Mengapa saya tidak bisa mengedit laporan yang sudah Terverifikasi?",
+      "solusi": "Tahap yang sudah disetujui terkunci demi integritas poin dan prestasi. Jika ada kesalahan data, hubungi admin Kompres agar tahap tersebut ditolak/dicabut terlebih dahulu, lalu perbaiki dan kirim ulang."
+    },
+    {
+      "pertanyaan": "Saya Admin Kompres, mengapa tombol Setujui/Tolak tidak bisa saya tekan pada salah satu laporan?",
+      "solusi": "Sistem melarang verifikator memverifikasi laporan di mana dirinya terdaftar sebagai pelapor atau anggota tim. Minta rekan verifikator Kompres lain untuk memproses laporan tersebut."
+    },
+    {
+      "pertanyaan": "Di Beranda muncul peringatan merah 'Anda masuk masa Treatment H+14'. Apa yang harus saya lakukan?",
+      "solusi": "Artinya jumlah lomba Anda pada periode berjalan masih 0 atau 1 (indikator Merah). Segera ikuti dan laporkan minimal 1 lomba baru melalui /lapor/baru sebelum tanggal tenggat yang tertera. Begitu laporan baru dikirim, status Treatment Anda otomatis berubah menjadi Lulus dan bebas dari potongan -25 poin."
+    },
+    {
+      "pertanyaan": "Bagaimana cara melaporkan lomba tingkat internasional, nasional, regional, atau universitas?",
+      "solusi": "Pada Langkah 1 form /lapor/baru, pilih tingkat yang sesuai pada kolom 'Tingkat lomba' (tersedia 4 pilihan baku: Universitas, Regional, Nasional, Internasional). Untuk lomba internal kampus, pilih 'Universitas'."
+    },
+    {
+      "pertanyaan": "Rekan tim saya bukan anggota UKM PERISAI. Apakah tetap bisa dimasukkan di laporan tim?",
+      "solusi": "Bisa. Pada Langkah 2 (Peserta), pilih jenis peserta 'Tim', lalu tambahkan rekan non-PERISAI lewat input nama manual. Namanya tetap tercatat di laporan tim dan prestasi, namun poin hanya diberikan ke anggota tim yang memiliki ID PERISAI (PRN)."
+    },
+    {
+      "pertanyaan": "Mengapa berkas bukti saya ditolak saat diunggah?",
+      "solusi": "Pastikan ukuran berkas maksimal 10 MB dan formatnya adalah JPG, PNG, WebP, GIF, AVIF, atau PDF. File berformat SVG ditolak demi keamanan."
+    }
+  ]
+}
