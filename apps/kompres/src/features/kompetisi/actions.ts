@@ -6,6 +6,7 @@ import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
 import { invalidateCategoryCache, invalidateOpportunitiesCache } from '@/lib/master-cache';
+import { notifyCmsRevalidate } from './revalidate';
 import {
   categorySchema,
   opportunitySchema,
@@ -363,6 +364,7 @@ export async function saveOpportunity(
     revalidatePath('/kompres/peluang');
     revalidatePath(`/kompres/peluang/${saved.id_kompetisi}`);
     revalidatePath('/');
+    void notifyCmsRevalidate(saved.slug);
 
     return { ok: true, data: { id_kompetisi: saved.id_kompetisi, slug: saved.slug } };
   } catch (err: unknown) {
@@ -451,6 +453,7 @@ export async function deleteOpportunity(
   revalidatePath(`/peluang/${deleted.slug}`);
   revalidatePath('/kompres/peluang');
   revalidatePath('/');
+  void notifyCmsRevalidate(deleted.slug);
 
   return { ok: true, data: { id_kompetisi: deleted.id_kompetisi } };
 }

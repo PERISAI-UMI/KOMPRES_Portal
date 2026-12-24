@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { processEmailQueue } from '@/features/notifikasi/worker';
+import { syncActiveTreatments } from '@/features/monev/evaluator';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,8 +39,11 @@ async function handleCron(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const summary = await processEmailQueue({ limit: 15 });
-  return NextResponse.json({ ok: true, summary });
+  const [summary, treatment] = await Promise.all([
+    processEmailQueue({ limit: 15 }),
+    syncActiveTreatments({ force: true }),
+  ]);
+  return NextResponse.json({ ok: true, summary, treatment });
 }
 
 export async function POST(request: Request) {

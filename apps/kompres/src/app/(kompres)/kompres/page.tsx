@@ -99,8 +99,32 @@ export default async function KompresDashboardPage() {
         </div>
       </section>
 
-      {/* Pintasan cepat ruang Kompres (memudahkan akses Kategori & Notifikasi di HP) */}
+      {/* Pintasan cepat ruang Kompres (memudahkan akses menu di HP) */}
       <nav aria-label="Pintasan kelola Kompres" className="flex flex-wrap gap-2 lg:hidden">
+        <Link
+          href="/kompres/monev"
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+        >
+          Kelola monev
+        </Link>
+        <Link
+          href="/kompres/monev/rapor-merah"
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+        >
+          Rapor Merah
+        </Link>
+        <Link
+          href="/kompres/pj-departemen"
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+        >
+          PJ departemen
+        </Link>
+        <Link
+          href="/kompres/mentoring"
+          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+        >
+          Mentoring
+        </Link>
         <Link
           href="/kompres/kategori"
           className={buttonVariants({ variant: 'secondary', size: 'sm' })}

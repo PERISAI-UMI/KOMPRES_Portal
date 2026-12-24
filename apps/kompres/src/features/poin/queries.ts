@@ -5,6 +5,8 @@ import {
   STAGE_SHORT_LABELS,
   type ParticipationStage,
 } from '@/features/partisipasi/schema';
+import { syncActiveTreatments } from '@/features/monev/evaluator';
+import { getMemberTreatmentBanner } from '@/features/monev/queries';
 import { cachedQuery } from '@/lib/cache';
 import { buildRecentMonthBuckets, epochToWitaMonthKey } from '@/lib/charts';
 import { getActivePeriodCached } from '@/lib/master-cache';
@@ -22,6 +24,7 @@ export interface CombinedPointsSummary {
   kegiatanPoints: number;
   pdhPoints: number;
   lombaPoints: number;
+  sanksiPoints: number;
   rank: number | null;
   totalRanked: number;
 }
@@ -31,19 +34,24 @@ interface RawLeaderboardRow {
   kegiatan: number | bigint;
   pdh: number | bigint;
   lomba: number | bigint;
+  sanksi: number | bigint;
 }
 
 interface LeaderboardSnapshot {
-  rowsByPrn: Map<string, { kegiatan: number; pdh: number; lomba: number; total: number }>;
+  rowsByPrn: Map<
+    string,
+    { kegiatan: number; pdh: number; lomba: number; sanksi: number; total: number }
+  >;
   scores: Array<{ id_perisai: string; total: number }>;
 }
 
 const LEADERBOARD_CACHE_TTL_MS = 15_000;
 
 async function getLeaderboardSnapshot(idPeriode: number): Promise<LeaderboardSnapshot> {
+  await syncActiveTreatments();
   return cachedQuery(`points:leaderboard:${idPeriode}`, LEADERBOARD_CACHE_TTL_MS, async () => {
     const db = getDb();
-    // 1 kueri SQL CTE menggantikan 4 kueri terpisah ke Turso
+    // 1 kueri SQL CTE menggantikan 5 kueri terpisah ke Turso
     const rows = await db.$queryRaw<RawLeaderboardRow[]>`
       WITH abs AS (
         SELECT a.id_perisai, COALESCE(SUM(a.poin_didapat), 0) AS pts
@@ -64,22 +72,30 @@ async function getLeaderboardSnapshot(idPeriode: number): Promise<LeaderboardSna
         FROM T_Poin_Lomba p
         WHERE p.id_periode = ${idPeriode}
         GROUP BY p.id_perisai
+      ),
+      sanksi AS (
+        SELECT r.id_perisai, COALESCE(SUM(r.poin_sanksi), 0) AS pts
+        FROM T_Monev_Rapor r
+        WHERE r.id_periode = ${idPeriode} AND r.poin_sanksi < 0
+        GROUP BY r.id_perisai
       )
       SELECT
         m.id_perisai,
         COALESCE(abs.pts, 0) AS kegiatan,
         COALESCE(pdh.pts, 0) AS pdh,
-        COALESCE(lomba.pts, 0) AS lomba
+        COALESCE(lomba.pts, 0) AS lomba,
+        COALESCE(sanksi.pts, 0) AS sanksi
       FROM M_Anggota m
       LEFT JOIN abs ON abs.id_perisai = m.id_perisai
       LEFT JOIN pdh ON pdh.id_perisai = m.id_perisai
       LEFT JOIN lomba ON lomba.id_perisai = m.id_perisai
+      LEFT JOIN sanksi ON sanksi.id_perisai = m.id_perisai
       WHERE m.status = 'aktif' AND m.deleted_at IS NULL
     `;
 
     const rowsByPrn = new Map<
       string,
-      { kegiatan: number; pdh: number; lomba: number; total: number }
+      { kegiatan: number; pdh: number; lomba: number; sanksi: number; total: number }
     >();
     const scores: Array<{ id_perisai: string; total: number }> = [];
 
@@ -87,8 +103,9 @@ async function getLeaderboardSnapshot(idPeriode: number): Promise<LeaderboardSna
       const kegiatan = Number(r.kegiatan);
       const pdh = Number(r.pdh);
       const lomba = Number(r.lomba);
-      const total = kegiatan + pdh + lomba;
-      rowsByPrn.set(r.id_perisai, { kegiatan, pdh, lomba, total });
+      const sanksi = Number(r.sanksi);
+      const total = kegiatan + pdh + lomba + sanksi;
+      rowsByPrn.set(r.id_perisai, { kegiatan, pdh, lomba, sanksi, total });
       scores.push({ id_perisai: r.id_perisai, total });
     }
 
@@ -98,8 +115,7 @@ async function getLeaderboardSnapshot(idPeriode: number): Promise<LeaderboardSna
 
 /**
  * Satu sumber kebenaran perhitungan total poin periode aktif di Portal Kompres:
- * T_Absensi + T_Catatan_PDH (is_skipped=0) + T_Poin_Lomba.
- * Konsisten dengan spesifikasi points.psdm_current_state & points.new_source.
+ * T_Absensi + T_Catatan_PDH (is_skipped=0) + T_Poin_Lomba + T_Monev_Rapor.poin_sanksi.
  */
 export async function getCombinedPointsSummary(
   idPerisai: string,
@@ -114,6 +130,7 @@ export async function getCombinedPointsSummary(
       kegiatanPoints: 0,
       pdhPoints: 0,
       lombaPoints: 0,
+      sanksiPoints: 0,
       rank: null,
       totalRanked: 0,
     };
@@ -126,6 +143,7 @@ export async function getCombinedPointsSummary(
   const kegiatanPoints = mine?.kegiatan ?? 0;
   const pdhPoints = mine?.pdh ?? 0;
   const lombaPoints = mine?.lomba ?? 0;
+  const sanksiPoints = mine?.sanksi ?? 0;
   const totalPoints = mine?.total ?? 0;
 
   const { rank, totalRanked } = computeLeaderboardRank(scores, idPerisai);
@@ -137,6 +155,7 @@ export async function getCombinedPointsSummary(
     kegiatanPoints,
     pdhPoints,
     lombaPoints,
+    sanksiPoints,
     rank,
     totalRanked,
   };
@@ -169,10 +188,19 @@ interface RawLombaHistory {
   tahap: string;
 }
 
+interface RawSanksiHistory {
+  id_rapor: number | bigint;
+  judul_sesi: string;
+  poin_sanksi: number | bigint;
+  sanksi_diterapkan_pada: number | bigint | null;
+  updated_at: number | bigint;
+}
+
 export async function getCombinedPointsHistory(
   idPerisai: string,
   filterSource?: PointSource,
 ): Promise<LedgerEntry[]> {
+  await syncActiveTreatments({ idPerisai });
   const periode = await getActivePeriodCached();
   if (!periode) return [];
 
@@ -181,7 +209,7 @@ export async function getCombinedPointsHistory(
   const needPdh = !filterSource || filterSource === 'PDH';
   const needLomba = !filterSource || filterSource === 'Lomba';
 
-  const [absensiRows, pdhRows, lombaRows] = await Promise.all([
+  const [absensiRows, pdhRows, lombaRows, sanksiRows] = await Promise.all([
     needKegiatan
       ? db.$queryRaw<RawAbsensiHistory[]>`
           SELECT a.id_absensi, k.nama_kegiatan, a.status, a.poin_didapat, k.waktu_mulai, a.dicatat_pada
@@ -210,6 +238,18 @@ export async function getCombinedPointsHistory(
           WHERE p.id_perisai = ${idPerisai} AND p.id_periode = ${periode.id_periode}
           ORDER BY p.created_at DESC
           LIMIT 100
+        `
+      : Promise.resolve([]),
+    needLomba
+      ? db.$queryRaw<RawSanksiHistory[]>`
+          SELECT r.id_rapor, s.judul AS judul_sesi, r.poin_sanksi, r.sanksi_diterapkan_pada, r.updated_at
+          FROM T_Monev_Rapor r
+          JOIN T_Monev_Sesi s ON s.id_sesi = r.id_sesi
+          WHERE r.id_perisai = ${idPerisai}
+            AND r.id_periode = ${periode.id_periode}
+            AND r.poin_sanksi < 0
+          ORDER BY COALESCE(r.sanksi_diterapkan_pada, r.updated_at) DESC
+          LIMIT 50
         `
       : Promise.resolve([]),
   ]);
@@ -248,6 +288,17 @@ export async function getCombinedPointsHistory(
       detail: `${jenisLabel} (${STAGE_SHORT_LABELS[stageKey] ?? row.tahap})`,
       points: Number(row.poin_didapat),
       timestamp: Number(row.created_at),
+    });
+  }
+
+  for (const row of sanksiRows) {
+    entries.push({
+      id: `sanksi-monev-${Number(row.id_rapor)}`,
+      source: 'Lomba',
+      description: `Sanksi Treatment H+14 (${row.judul_sesi})`,
+      detail: 'Belum melaporkan lomba baru hingga akhir masa Treatment',
+      points: Number(row.poin_sanksi),
+      timestamp: Number(row.sanksi_diterapkan_pada ?? row.updated_at),
     });
   }
 
@@ -322,7 +373,7 @@ export async function getHomeDashboardData(idPerisai: string) {
   const periode = await getActivePeriodCached();
   const activePeriodeId = periode?.id_periode ?? -1;
 
-  const [pointsSummary, featuredRows, upcomingOpps, unreadRows, recentPointEvents] =
+  const [pointsSummary, featuredRows, upcomingOpps, unreadRows, recentPointEvents, treatmentBanner] =
     await Promise.all([
       getCombinedPointsSummary(idPerisai),
       db.$queryRaw<RawFeaturedStageRow[]>`
@@ -376,6 +427,7 @@ export async function getHomeDashboardData(idPerisai: string) {
             WHERE c.id_perisai = ${idPerisai} AND s.id_periode = ${activePeriodeId} AND s.is_skipped = 0 AND c.dicatat_pada >= ${earliestEpoch}
           `
         : Promise.resolve([]),
+      getMemberTreatmentBanner(idPerisai),
     ]);
 
   const trendMap = new Map(
@@ -414,6 +466,7 @@ export async function getHomeDashboardData(idPerisai: string) {
     pointsSummary,
     monthlyPointsTrend,
     featuredCompetition,
+    treatmentBanner,
     unreadNotifications: Number(unreadRows[0]?.cnt ?? 0),
     upcomingOpportunities: upcomingOpps.map((o) => ({
       id_kompetisi: Number(o.id_kompetisi),

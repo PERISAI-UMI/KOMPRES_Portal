@@ -15,7 +15,17 @@ export type AuditAction =
   | 'SAVE_INTEREST'
   | 'SAVE_POINT_CATALOG'
   | 'SET_CUSTOM_POINTS'
-  | 'SEND_NOTIFICATION';
+  | 'SEND_NOTIFICATION'
+  | 'CREATE_MONEV_SESSION'
+  | 'UPDATE_MONEV_SESSION_STATUS'
+  | 'SUBMIT_MONEV_RESPONSE'
+  | 'GENERATE_RAPOR_MERAH'
+  | 'READ_MONEV_SENSITIVE'
+  | 'ASSIGN_PJ_KOMPRES'
+  | 'DELETE_PJ_KOMPRES'
+  | 'SAVE_MENTOR'
+  | 'CREATE_MENTORING_REQUEST'
+  | 'UPDATE_MENTORING_ASSIGNMENT';
 
 export type AuditEntity =
   | 'partisipasi'
@@ -23,7 +33,14 @@ export type AuditEntity =
   | 'aturan_poin'
   | 'kategori_lomba'
   | 'kompetisi'
-  | 'peminatan';
+  | 'peminatan'
+  | 'monev_sesi'
+  | 'monev_respons'
+  | 'monev_rapor'
+  | 'monev_catatan_tim'
+  | 'pj_kompres'
+  | 'mentor'
+  | 'pendampingan';
 
 type DbLike = ReturnType<typeof getDb> | Prisma.TransactionClient;
 

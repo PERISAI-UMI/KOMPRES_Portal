@@ -5,12 +5,15 @@ import { usePathname } from 'next/navigation';
 import { hasPermission } from '@perisai/permissions';
 import {
   IconBell,
+  IconCalendar,
   IconFile,
   IconHome,
   IconMedal,
   IconQueue,
+  IconShieldAlert,
   IconTrophy,
   IconUser,
+  IconUsers,
 } from '@/components/icons';
 import type { SessionUser } from '@/lib/auth/session';
 import { cn } from '@/lib/cn';
@@ -33,10 +36,19 @@ const PENGURUS_BOTTOM_NAV: NavItem[] = [
   { href: '/poin', label: 'Poin', icon: IconMedal },
 ];
 
+const PENGURUS_EXTRA_NAV: NavItem[] = [
+  { href: '/monev', label: 'Monev', icon: IconShieldAlert },
+  { href: '/mentoring', label: 'Mentoring', icon: IconCalendar },
+];
+
 const KOMPRES_NAV: NavItem[] = [
   { href: '/kompres', label: 'Dasbor', icon: IconHome, exact: true },
   { href: '/kompres/verifikasi', label: 'Verifikasi', icon: IconQueue },
   { href: '/kompres/peluang', label: 'Peluang', icon: IconTrophy },
+  { href: '/kompres/monev', label: 'Monev', icon: IconShieldAlert },
+  { href: '/kompres/monev/rapor-merah', label: 'Rapor Merah', icon: IconFile },
+  { href: '/kompres/pj-departemen', label: 'PJ Departemen', icon: IconUsers },
+  { href: '/kompres/mentoring', label: 'Mentoring', icon: IconCalendar },
   { href: '/kompres/capaian', label: 'Capaian', icon: IconMedal },
   { href: '/kompres/kategori', label: 'Kategori', icon: IconFile },
   { href: '/kompres/notifikasi', label: 'Notifikasi', icon: IconBell },
@@ -64,11 +76,17 @@ function resolveTopbarLabel(pathname: string, area: WorkspaceArea): string {
   if (pathname.startsWith('/lomba-saya')) return 'Lomba saya';
   if (pathname.startsWith('/peluang')) return 'Peluang lomba';
   if (pathname.startsWith('/poin')) return 'Poin & peringkat';
+  if (pathname.startsWith('/monev')) return 'Monev';
+  if (pathname.startsWith('/mentoring')) return 'Mentoring';
   if (pathname.startsWith('/notifikasi')) return 'Notifikasi';
   if (pathname.startsWith('/profil')) return 'Profil saya';
   if (pathname === '/kompres') return 'Dasbor Kompres';
   if (pathname.startsWith('/kompres/verifikasi')) return 'Antrean verifikasi';
   if (pathname.startsWith('/kompres/peluang')) return 'Kelola peluang';
+  if (pathname.startsWith('/kompres/monev/rapor-merah')) return 'Rapor Merah';
+  if (pathname.startsWith('/kompres/monev')) return 'Kelola monev';
+  if (pathname.startsWith('/kompres/pj-departemen')) return 'PJ per departemen';
+  if (pathname.startsWith('/kompres/mentoring')) return 'Kelola mentoring';
   if (pathname.startsWith('/kompres/capaian')) return 'Katalog capaian';
   if (pathname.startsWith('/kompres/kategori')) return 'Kategori lomba';
   if (pathname.startsWith('/kompres/notifikasi')) return 'Notifikasi keluar';
@@ -92,6 +110,8 @@ export function AppShell({ session, area, children }: AppShellProps) {
 
   const navItems =
     area === 'kompres' ? KOMPRES_NAV : area === 'psdm' ? PSDM_NAV : PENGURUS_BOTTOM_NAV;
+  const sidebarNavItems =
+    area === 'pengurus' ? [...PENGURUS_BOTTOM_NAV, ...PENGURUS_EXTRA_NAV] : navItems;
 
   const mobileBarItems = navItems.slice(0, 4);
   const activeMobileIdx = mobileBarItems.findIndex((item) => isActivePath(pathname, item));
@@ -153,7 +173,7 @@ export function AppShell({ session, area, children }: AppShellProps) {
           ) : null}
 
           <nav aria-label="Navigasi utama" className="space-y-1">
-            {navItems.map((item) => {
+            {sidebarNavItems.map((item) => {
               const Icon = item.icon;
               const active = isActivePath(pathname, item);
               return (

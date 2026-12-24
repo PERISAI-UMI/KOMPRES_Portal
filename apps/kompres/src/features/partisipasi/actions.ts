@@ -6,6 +6,7 @@ import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { getCurrentSession } from '@/lib/auth/session';
+import { syncActiveTreatments } from '@/features/monev/evaluator';
 import {
   STAGE_SHORT_LABELS,
   addStageSchema,
@@ -427,10 +428,21 @@ export async function createParticipation(
     return { id_partisipasi: partisipasi.id_partisipasi, id_tahap: tahap.id_tahap };
   });
 
+  // Jika pelapor/anggota tim sedang dalam masa Treatment H+14, laporan lomba baru langsung meluluskan Treatment
+  const affectedPrns = [
+    session.idPerisai,
+    ...extraMembers.map((m) => m.id_perisai).filter((v): v is string => v !== null),
+  ];
+  await Promise.all(
+    affectedPrns.map((prn) => syncActiveTreatments({ force: true, idPerisai: prn })),
+  );
+
   revalidatePath('/');
   revalidatePath('/lomba-saya');
+  revalidatePath('/monev');
   revalidatePath('/kompres');
   revalidatePath('/kompres/verifikasi');
+  revalidatePath('/kompres/monev/rapor-merah');
 
   return { ok: true, data: created };
 }

@@ -57,6 +57,8 @@ model M_Anggota {
   M_Kategori_Kegiatan_M_Kategori_Kegiatan_diperbarui_olehToM_Anggota      M_Kategori_Kegiatan[]     @relation("M_Kategori_Kegiatan_diperbarui_olehToM_Anggota")
   M_Kategori_Kegiatan_M_Kategori_Kegiatan_dibuat_olehToM_Anggota          M_Kategori_Kegiatan[]     @relation("M_Kategori_Kegiatan_dibuat_olehToM_Anggota")
   M_Konfigurasi_PDH                                                       M_Konfigurasi_PDH[]
+  M_Mentor_M_Mentor_dibuat_olehToM_Anggota                                M_Mentor[]                @relation("M_Mentor_dibuat_olehToM_Anggota")
+  M_Mentor_M_Mentor_id_perisaiToM_Anggota                                 M_Mentor[]                @relation("M_Mentor_id_perisaiToM_Anggota")
   T_Absensi_T_Absensi_dicatat_olehToM_Anggota                             T_Absensi[]               @relation("T_Absensi_dicatat_olehToM_Anggota")
   T_Absensi_T_Absensi_id_perisaiToM_Anggota                               T_Absensi[]               @relation("T_Absensi_id_perisaiToM_Anggota")
   T_Akun_Role                                                             T_Akun_Role[]
@@ -72,14 +74,22 @@ model M_Anggota {
   T_Kompetisi_T_Kompetisi_diperbarui_olehToM_Anggota                      T_Kompetisi[]             @relation("T_Kompetisi_diperbarui_olehToM_Anggota")
   T_Kompetisi_T_Kompetisi_penulis_idToM_Anggota                           T_Kompetisi[]             @relation("T_Kompetisi_penulis_idToM_Anggota")
   T_Media                                                                 T_Media[]
+  T_Monev_Rapor_T_Monev_Rapor_dibuat_olehToM_Anggota                      T_Monev_Rapor[]           @relation("T_Monev_Rapor_dibuat_olehToM_Anggota")
+  T_Monev_Rapor_T_Monev_Rapor_id_perisaiToM_Anggota                       T_Monev_Rapor[]           @relation("T_Monev_Rapor_id_perisaiToM_Anggota")
+  T_Monev_Respons                                                         T_Monev_Respons[]
+  T_Monev_Sesi                                                            T_Monev_Sesi[]
   T_Notifikasi_T_Notifikasi_dibuat_olehToM_Anggota                        T_Notifikasi[]            @relation("T_Notifikasi_dibuat_olehToM_Anggota")
   T_Notifikasi_T_Notifikasi_id_perisaiToM_Anggota                         T_Notifikasi[]            @relation("T_Notifikasi_id_perisaiToM_Anggota")
   T_PJ_Departemen                                                         T_PJ_Departemen[]
+  T_PJ_Kompres_T_PJ_Kompres_ditetapkan_olehToM_Anggota                    T_PJ_Kompres[]            @relation("T_PJ_Kompres_ditetapkan_olehToM_Anggota")
+  T_PJ_Kompres_T_PJ_Kompres_id_perisaiToM_Anggota                         T_PJ_Kompres[]            @relation("T_PJ_Kompres_id_perisaiToM_Anggota")
   T_Partisipasi_Anggota                                                   T_Partisipasi_Anggota[]
   T_Partisipasi_Lomba                                                     T_Partisipasi_Lomba[]
   T_Partisipasi_Tahap_T_Partisipasi_Tahap_diverifikasi_olehToM_Anggota    T_Partisipasi_Tahap[]     @relation("T_Partisipasi_Tahap_diverifikasi_olehToM_Anggota")
   T_Partisipasi_Tahap_T_Partisipasi_Tahap_dilaporkan_olehToM_Anggota      T_Partisipasi_Tahap[]     @relation("T_Partisipasi_Tahap_dilaporkan_olehToM_Anggota")
   T_Peminatan_Lomba                                                       T_Peminatan_Lomba[]
+  T_Pendampingan_T_Pendampingan_ditangani_olehToM_Anggota                 T_Pendampingan[]          @relation("T_Pendampingan_ditangani_olehToM_Anggota")
+  T_Pendampingan_T_Pendampingan_id_pengajuToM_Anggota                     T_Pendampingan[]          @relation("T_Pendampingan_id_pengajuToM_Anggota")
   T_Pengaturan                                                            T_Pengaturan[]
   T_Pesan_Masuk                                                           T_Pesan_Masuk[]
   T_Poin_Lomba_T_Poin_Lomba_dicatat_olehToM_Anggota                       T_Poin_Lomba[]            @relation("T_Poin_Lomba_dicatat_olehToM_Anggota")
@@ -90,6 +100,8 @@ model M_Anggota {
   T_Proker_T_Proker_penanggung_jawab_idToM_Anggota                        T_Proker[]                @relation("T_Proker_penanggung_jawab_idToM_Anggota")
   T_Sesi_PDH_T_Sesi_PDH_dibuat_olehToM_Anggota                            T_Sesi_PDH[]              @relation("T_Sesi_PDH_dibuat_olehToM_Anggota")
   T_Sesi_PDH_T_Sesi_PDH_dikunci_olehToM_Anggota                           T_Sesi_PDH[]              @relation("T_Sesi_PDH_dikunci_olehToM_Anggota")
+  T_Sesi_Pendampingan                                                     T_Sesi_Pendampingan[]
+  T_Tugas_Pendampingan                                                    T_Tugas_Pendampingan[]
   T_WA_Broadcast                                                          T_WA_Broadcast[]
   T_WA_Broadcast_Penerima_T_WA_Broadcast_Penerima_dikirim_olehToM_Anggota T_WA_Broadcast_Penerima[] @relation("T_WA_Broadcast_Penerima_dikirim_olehToM_Anggota")
   T_WA_Broadcast_Penerima_T_WA_Broadcast_Penerima_id_perisaiToM_Anggota   T_WA_Broadcast_Penerima[] @relation("T_WA_Broadcast_Penerima_id_perisaiToM_Anggota")
@@ -137,6 +149,7 @@ model M_Departemen {
   T_Kepengurusan      T_Kepengurusan[]
   T_Kompetisi         T_Kompetisi[]
   T_PJ_Departemen     T_PJ_Departemen[]
+  T_PJ_Kompres        T_PJ_Kompres[]
   T_Partisipasi_Lomba T_Partisipasi_Lomba[]
   T_Proker            T_Proker[]
 
@@ -206,6 +219,7 @@ model M_Kategori_Lomba {
   T_Kompetisi         T_Kompetisi[]
   T_Partisipasi_Lomba T_Partisipasi_Lomba[]
   T_Peminatan_Lomba   T_Peminatan_Lomba[]
+  T_Pendampingan      T_Pendampingan[]
 }
 
 model M_Konfigurasi_PDH {
@@ -254,9 +268,13 @@ model M_Periode {
   T_Kegiatan          T_Kegiatan[]
   T_Kepengurusan      T_Kepengurusan[]
   T_Keuangan          T_Keuangan[]
+  T_Monev_Rapor       T_Monev_Rapor[]
+  T_Monev_Sesi        T_Monev_Sesi[]
   T_PJ_Departemen     T_PJ_Departemen[]
+  T_PJ_Kompres        T_PJ_Kompres[]
   T_Partisipasi_Lomba T_Partisipasi_Lomba[]
   T_Peminatan_Lomba   T_Peminatan_Lomba[]
+  T_Pendampingan      T_Pendampingan[]
   T_Poin_Lomba        T_Poin_Lomba[]
   T_Proker            T_Proker[]
   T_Sesi_PDH          T_Sesi_PDH[]
@@ -604,6 +622,8 @@ model T_Partisipasi_Lomba {
   luar_kota             Int                     @default(0)
   created_at            Int                     @default(dbgenerated("unixepoch()"))
   updated_at            Int                     @default(dbgenerated("unixepoch()"))
+  T_Monev_Catatan_Tim   T_Monev_Catatan_Tim[]
+  T_Monev_Tim           T_Monev_Tim[]
   T_Partisipasi_Anggota T_Partisipasi_Anggota[]
   M_Kategori_Lomba      M_Kategori_Lomba?       @relation(fields: [id_kategori], references: [id_kategori], onDelete: Restrict, onUpdate: NoAction)
   M_Departemen          M_Departemen?           @relation(fields: [id_departemen], references: [id_departemen], onUpdate: NoAction)
@@ -611,6 +631,7 @@ model T_Partisipasi_Lomba {
   M_Periode             M_Periode               @relation(fields: [id_periode], references: [id_periode], onDelete: Cascade, onUpdate: NoAction)
   T_Kompetisi           T_Kompetisi?            @relation(fields: [id_kompetisi], references: [id_kompetisi], onUpdate: NoAction)
   T_Partisipasi_Tahap   T_Partisipasi_Tahap[]
+  T_Pendampingan        T_Pendampingan[]
   T_Poin_Lomba          T_Poin_Lomba[]
   T_Prestasi            T_Prestasi?
 
@@ -887,4 +908,216 @@ model schema_migrations {
   applied_at  Int    @default(dbgenerated("unixepoch()"))
 
   @@map("_schema_migrations")
+}
+
+model M_Mentor {
+  id_mentor                                 Int              @id @default(autoincrement())
+  id_perisai                                String?
+  nama_mentor                               String
+  tipe                                      String           @default("alumni")
+  bidang_keahlian                           String
+  instansi_atau_gen                         String?
+  email                                     String?
+  no_wa                                     String?
+  is_active                                 Int              @default(1)
+  catatan                                   String?
+  dibuat_oleh                               String?
+  created_at                                Int              @default(dbgenerated("unixepoch()"))
+  updated_at                                Int              @default(dbgenerated("unixepoch()"))
+  M_Anggota_M_Mentor_dibuat_olehToM_Anggota M_Anggota?       @relation("M_Mentor_dibuat_olehToM_Anggota", fields: [dibuat_oleh], references: [id_perisai], onUpdate: NoAction)
+  M_Anggota_M_Mentor_id_perisaiToM_Anggota  M_Anggota?       @relation("M_Mentor_id_perisaiToM_Anggota", fields: [id_perisai], references: [id_perisai], onUpdate: NoAction)
+  T_Pendampingan                            T_Pendampingan[]
+
+  @@index([is_active, nama_mentor], map: "idx_m_mentor_active")
+}
+
+model T_Monev_Catatan_Tim {
+  id_catatan          Int                  @id @default(autoincrement())
+  id_respons          Int
+  id_partisipasi      Int?
+  isi_catatan         String
+  created_at          Int                  @default(dbgenerated("unixepoch()"))
+  updated_at          Int                  @default(dbgenerated("unixepoch()"))
+  T_Partisipasi_Lomba T_Partisipasi_Lomba? @relation(fields: [id_partisipasi], references: [id_partisipasi], onUpdate: NoAction)
+  T_Monev_Respons     T_Monev_Respons      @relation(fields: [id_respons], references: [id_respons], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([id_respons], map: "idx_t_monev_catatan_respons")
+}
+
+model T_Monev_Rapor {
+  id_rapor                                       Int          @id @default(autoincrement())
+  id_sesi                                        Int
+  id_periode                                     Int
+  id_perisai                                     String
+  jenis_rapor                                    String
+  jumlah_lomba_awal                              Int          @default(0)
+  jumlah_lomba_terakhir                          Int          @default(0)
+  dimulai_pada                                   Int          @default(dbgenerated("unixepoch()"))
+  tenggat_treatment                              Int
+  hasil                                          String       @default("dalam_treatment")
+  poin_sanksi                                    Int          @default(0)
+  sanksi_diterapkan_pada                         Int?
+  diselesaikan_pada                              Int?
+  catatan                                        String?
+  dibuat_oleh                                    String?
+  created_at                                     Int          @default(dbgenerated("unixepoch()"))
+  updated_at                                     Int          @default(dbgenerated("unixepoch()"))
+  M_Anggota_T_Monev_Rapor_dibuat_olehToM_Anggota M_Anggota?   @relation("T_Monev_Rapor_dibuat_olehToM_Anggota", fields: [dibuat_oleh], references: [id_perisai], onUpdate: NoAction)
+  M_Anggota_T_Monev_Rapor_id_perisaiToM_Anggota  M_Anggota    @relation("T_Monev_Rapor_id_perisaiToM_Anggota", fields: [id_perisai], references: [id_perisai], onDelete: Cascade, onUpdate: NoAction)
+  M_Periode                                      M_Periode    @relation(fields: [id_periode], references: [id_periode], onDelete: Cascade, onUpdate: NoAction)
+  T_Monev_Sesi                                   T_Monev_Sesi @relation(fields: [id_sesi], references: [id_sesi], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([id_sesi, id_perisai], map: "sqlite_autoindex_T_Monev_Rapor_1")
+  @@index([id_periode, id_perisai], map: "idx_t_monev_rapor_periode_perisai")
+  @@index([hasil, tenggat_treatment], map: "idx_t_monev_rapor_hasil_tenggat")
+}
+
+model T_Monev_Respons {
+  id_respons          Int                   @id @default(autoincrement())
+  id_sesi             Int
+  id_perisai          String
+  jumlah_lomba_sistem Int                   @default(0)
+  indikator           String
+  kendala             String?
+  rencana_berikutnya  String?
+  butuh_pendampingan  Int                   @default(0)
+  catatan_umum        String?
+  dikirim_pada        Int                   @default(dbgenerated("unixepoch()"))
+  created_at          Int                   @default(dbgenerated("unixepoch()"))
+  updated_at          Int                   @default(dbgenerated("unixepoch()"))
+  T_Monev_Catatan_Tim T_Monev_Catatan_Tim[]
+  M_Anggota           M_Anggota             @relation(fields: [id_perisai], references: [id_perisai], onDelete: Cascade, onUpdate: NoAction)
+  T_Monev_Sesi        T_Monev_Sesi          @relation(fields: [id_sesi], references: [id_sesi], onDelete: Cascade, onUpdate: NoAction)
+  T_Monev_Tim         T_Monev_Tim[]
+
+  @@unique([id_sesi, id_perisai], map: "sqlite_autoindex_T_Monev_Respons_1")
+  @@index([id_perisai], map: "idx_t_monev_respons_perisai")
+}
+
+model T_Monev_Sesi {
+  id_sesi                Int               @id @default(autoincrement())
+  id_periode             Int
+  nomor_monev            Int
+  judul                  String
+  tanggal_mulai          String
+  tanggal_selesai        String
+  tenggat_isi            Int
+  tenggat_treatment_hari Int               @default(14)
+  batas_merah_maks       Int               @default(1)
+  batas_kuning_maks      Int               @default(2)
+  status                 String            @default("draft")
+  catatan                String?
+  dibuat_oleh            String?
+  dibuka_pada            Int?
+  ditutup_pada           Int?
+  created_at             Int               @default(dbgenerated("unixepoch()"))
+  updated_at             Int               @default(dbgenerated("unixepoch()"))
+  T_Monev_Rapor          T_Monev_Rapor[]
+  T_Monev_Respons        T_Monev_Respons[]
+  M_Anggota              M_Anggota?        @relation(fields: [dibuat_oleh], references: [id_perisai], onUpdate: NoAction)
+  M_Periode              M_Periode         @relation(fields: [id_periode], references: [id_periode], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([id_periode, nomor_monev], map: "sqlite_autoindex_T_Monev_Sesi_1")
+  @@index([id_periode, status], map: "idx_t_monev_sesi_periode_status")
+}
+
+model T_Monev_Tim {
+  id_monev_tim        Int                 @id @default(autoincrement())
+  id_respons          Int
+  id_partisipasi      Int
+  rating_keaktifan    Int
+  ringkasan_progres   String?
+  created_at          Int                 @default(dbgenerated("unixepoch()"))
+  updated_at          Int                 @default(dbgenerated("unixepoch()"))
+  T_Partisipasi_Lomba T_Partisipasi_Lomba @relation(fields: [id_partisipasi], references: [id_partisipasi], onDelete: Cascade, onUpdate: NoAction)
+  T_Monev_Respons     T_Monev_Respons     @relation(fields: [id_respons], references: [id_respons], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([id_respons, id_partisipasi], map: "sqlite_autoindex_T_Monev_Tim_1")
+  @@index([id_partisipasi], map: "idx_t_monev_tim_partisipasi")
+}
+
+model T_PJ_Kompres {
+  id_pj                                             Int           @id @default(autoincrement())
+  id_periode                                        Int
+  id_perisai                                        String
+  id_departemen                                     Int?
+  trisula                                           String?
+  catatan                                           String?
+  ditetapkan_oleh                                   String?
+  created_at                                        Int           @default(dbgenerated("unixepoch()"))
+  updated_at                                        Int           @default(dbgenerated("unixepoch()"))
+  M_Anggota_T_PJ_Kompres_ditetapkan_olehToM_Anggota M_Anggota?    @relation("T_PJ_Kompres_ditetapkan_olehToM_Anggota", fields: [ditetapkan_oleh], references: [id_perisai], onUpdate: NoAction)
+  M_Departemen                                      M_Departemen? @relation(fields: [id_departemen], references: [id_departemen], onUpdate: NoAction)
+  M_Anggota_T_PJ_Kompres_id_perisaiToM_Anggota      M_Anggota     @relation("T_PJ_Kompres_id_perisaiToM_Anggota", fields: [id_perisai], references: [id_perisai], onDelete: Cascade, onUpdate: NoAction)
+  M_Periode                                         M_Periode     @relation(fields: [id_periode], references: [id_periode], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([id_perisai], map: "idx_t_pj_kompres_perisai")
+  @@index([id_periode], map: "idx_t_pj_kompres_periode")
+}
+
+model T_Pendampingan {
+  id_pendampingan                                    Int                   @id @default(autoincrement())
+  id_periode                                         Int
+  id_pengaju                                         String
+  id_partisipasi                                     Int?
+  id_kategori                                        Int?
+  id_mentor                                          Int?
+  jenis                                              String                @default("mentor")
+  judul_lomba                                        String
+  target_submit                                      String
+  melewati_batas_h14                                 Int                   @default(0)
+  link_draft_karya                                   String?
+  catatan_pengaju                                    String?
+  status                                             String                @default("menunggu")
+  catatan_kompres                                    String?
+  ditangani_oleh                                     String?
+  created_at                                         Int                   @default(dbgenerated("unixepoch()"))
+  updated_at                                         Int                   @default(dbgenerated("unixepoch()"))
+  M_Anggota_T_Pendampingan_ditangani_olehToM_Anggota M_Anggota?            @relation("T_Pendampingan_ditangani_olehToM_Anggota", fields: [ditangani_oleh], references: [id_perisai], onUpdate: NoAction)
+  M_Mentor                                           M_Mentor?             @relation(fields: [id_mentor], references: [id_mentor], onUpdate: NoAction)
+  M_Kategori_Lomba                                   M_Kategori_Lomba?     @relation(fields: [id_kategori], references: [id_kategori], onUpdate: NoAction)
+  T_Partisipasi_Lomba                                T_Partisipasi_Lomba?  @relation(fields: [id_partisipasi], references: [id_partisipasi], onUpdate: NoAction)
+  M_Anggota_T_Pendampingan_id_pengajuToM_Anggota     M_Anggota             @relation("T_Pendampingan_id_pengajuToM_Anggota", fields: [id_pengaju], references: [id_perisai], onDelete: Cascade, onUpdate: NoAction)
+  M_Periode                                          M_Periode             @relation(fields: [id_periode], references: [id_periode], onDelete: Cascade, onUpdate: NoAction)
+  T_Sesi_Pendampingan                                T_Sesi_Pendampingan[]
+
+  @@index([id_periode, status], map: "idx_t_pendampingan_periode_status")
+  @@index([id_pengaju], map: "idx_t_pendampingan_pengaju")
+}
+
+model T_Sesi_Pendampingan {
+  id_sesi_pendampingan Int                    @id @default(autoincrement())
+  id_pendampingan      Int
+  pertemuan_ke         Int                    @default(1)
+  tanggal_waktu        Int
+  mode                 String                 @default("daring")
+  lokasi_atau_tautan   String?
+  ringkasan            String?
+  status               String                 @default("terjadwal")
+  dicatat_oleh         String?
+  created_at           Int                    @default(dbgenerated("unixepoch()"))
+  updated_at           Int                    @default(dbgenerated("unixepoch()"))
+  M_Anggota            M_Anggota?             @relation(fields: [dicatat_oleh], references: [id_perisai], onUpdate: NoAction)
+  T_Pendampingan       T_Pendampingan         @relation(fields: [id_pendampingan], references: [id_pendampingan], onDelete: Cascade, onUpdate: NoAction)
+  T_Tugas_Pendampingan T_Tugas_Pendampingan[]
+
+  @@index([id_pendampingan, tanggal_waktu], map: "idx_t_sesi_pendampingan_induk")
+}
+
+model T_Tugas_Pendampingan {
+  id_tugas             Int                 @id @default(autoincrement())
+  id_sesi_pendampingan Int
+  id_perisai           String?
+  judul_tugas          String
+  deskripsi            String?
+  tenggat              String
+  status               String              @default("belum")
+  link_hasil           String?
+  selesai_pada         Int?
+  created_at           Int                 @default(dbgenerated("unixepoch()"))
+  updated_at           Int                 @default(dbgenerated("unixepoch()"))
+  M_Anggota            M_Anggota?          @relation(fields: [id_perisai], references: [id_perisai], onUpdate: NoAction)
+  T_Sesi_Pendampingan  T_Sesi_Pendampingan @relation(fields: [id_sesi_pendampingan], references: [id_sesi_pendampingan], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([id_sesi_pendampingan, status], map: "idx_t_tugas_pendampingan_sesi")
 }

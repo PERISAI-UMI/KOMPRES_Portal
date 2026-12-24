@@ -10,6 +10,7 @@ import {
   resolvePodiumStages,
 } from '@/components/ui';
 import { getHomeDashboardData } from '@/features/poin/queries';
+import { TreatmentAlertBanner } from '@/features/monev/components/treatment-alert-banner';
 import { requirePermission } from '@/lib/auth/session';
 import { formatDeadlineRemaining } from '@/lib/time';
 
@@ -26,7 +27,13 @@ export default async function BerandaPage() {
   const data = await getHomeDashboardData(session.idPerisai);
 
   const firstName = getFirstName(session.namaLengkap);
-  const { pointsSummary, featuredCompetition, upcomingOpportunities, unreadNotifications } = data;
+  const {
+    pointsSummary,
+    featuredCompetition,
+    upcomingOpportunities,
+    unreadNotifications,
+    treatmentBanner,
+  } = data;
 
   let featuredCtaLabel = 'Lihat detail';
   let featuredSummary = '';
@@ -91,6 +98,18 @@ export default async function BerandaPage() {
         </div>
       </header>
 
+      {treatmentBanner ? <TreatmentAlertBanner treatment={treatmentBanner} /> : null}
+
+      {/* Pintasan cepat HP untuk fitur Fase 2 di luar bottom bar 4-item */}
+      <nav aria-label="Pintasan pengurus" className="flex flex-wrap gap-2 lg:hidden">
+        <Link href="/monev" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+          Monev
+        </Link>
+        <Link href="/mentoring" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+          Mentoring
+        </Link>
+      </nav>
+
       {/* Baris atas asimetris: Lomba aktif (kiri) + Ringkasan Poin & Peringkat (kanan) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <section aria-label="Lomba terbaru Anda" className="lg:col-span-7">
@@ -149,6 +168,7 @@ export default async function BerandaPage() {
               </p>
               <p className="text-xs text-muted tabular-nums">
                 Termasuk +{pointsSummary.lombaPoints} dari lomba
+                {pointsSummary.sanksiPoints < 0 ? ` (${pointsSummary.sanksiPoints} sanksi)` : ''}
               </p>
             </div>
           </Link>
