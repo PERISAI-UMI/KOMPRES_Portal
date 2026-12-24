@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "pnpm --filter @perisai/kompres dev",
-    "build": "pnpm --filter @perisai/kompres build",
+    "build": "pnpm db:generate && pnpm --filter @perisai/kompres build",
+    "build:vinext": "pnpm db:generate && pnpm --filter @perisai/kompres run build:vinext",
     "start": "pnpm --filter @perisai/kompres start",
     "lint": "eslint .",
     "typecheck": "pnpm -r --parallel typecheck",
