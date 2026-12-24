@@ -1,0 +1,2376 @@
+{
+  "meta": {
+    "name": "Perisai Kompetisi & Prestasi",
+    "short_name": "Kompres Portal",
+    "organization": "UKM PERISAI UMI",
+    "department": "Departemen Kompetisi dan Prestasi (KOMPRES)",
+    "period": "2026/2027",
+    "spec_version": "2.0.0",
+    "spec_date": "2026-12-14",
+    "language_ui": "id-ID",
+    "timezone": "Asia/Makassar",
+    "status": "DRAFT v2: keputusan yang sudah final ada di decisions_made; yang belum ada di open_decisions"
+  },
+  "ai_instructions": {
+    "purpose": "File ini adalah sumber kebenaran tunggal untuk membangun web Kompres. Baca seluruh file sebelum menulis kode. Jika kode dan file ini bertentangan, ikuti file ini lalu laporkan pertentangannya.",
+    "read_order": [
+      "product",
+      "business_rules",
+      "database",
+      "auth_rbac",
+      "points",
+      "pages",
+      "server_actions",
+      "design_system",
+      "copywriting",
+      "quality"
+    ],
+    "hard_rules": [
+      "Jangan menambah warna, font, radius, atau bayangan di luar design_system.tokens. Semua nilai visual berasal dari token.",
+      "Jangan membuat tabel atau kolom di luar bagian database. Perubahan skema hanya aditif dan lewat file SQL di db/migrations.",
+      "Jangan menjalankan prisma migrate dev, prisma migrate reset, atau prisma db push. Sinkronisasi skema Prisma memakai prisma db pull.",
+      "Semua pemeriksaan izin dilakukan di server (server action / route handler). Menyembunyikan tombol di UI bukan pengamanan.",
+      "Semua teks UI berbahasa Indonesia dan mengikuti bagian copywriting.",
+      "Jangan memakai emoji, gradient, glassmorphism, atau ikon dekoratif di UI. Daftar larangan lengkap ada di design_system.anti_slop.",
+      "Jika sebuah keputusan ada di open_decisions, jangan menebak: pakai nilai default yang tertulis dan beri komentar TODO(open_decision:<id>)."
+    ],
+    "when_unsure": "Tanyakan ke pengguna. Jangan mengarang nama tabel, kolom, atau izin yang tidak ada di file ini."
+  },
+  "product": {
+    "goal": "Pengurus melaporkan keikutsertaan, lolos finalis, dan kemenangan lomba langsung di web. Kompres memverifikasi. Poin otomatis masuk ke Portal PSDM, dan lomba yang dibagikan Kompres otomatis tampil di web sistem informasi.",
+    "replaces": [
+      "Google Form: Pendataan Keikutsertaan Lomba",
+      "Google Form: Pendataan Lolos Finalis",
+      "Google Form: Pendataan Pemenang Lomba",
+      "Form peminatan lomba (menyusul)",
+      "Spreadsheet laporan ikut lomba dan database prestasi bulanan"
+    ],
+    "users": [
+      {
+        "id": "pengurus",
+        "count_estimate": 43,
+        "device": "terutama HP",
+        "needs": [
+          "lapor lomba cepat",
+          "lihat poin dan peringkat",
+          "lacak status verifikasi"
+        ]
+      },
+      {
+        "id": "kompres",
+        "device": "HP dan laptop",
+        "needs": [
+          "antrean verifikasi",
+          "bagikan lomba",
+          "rekap dan katalog capaian poin"
+        ]
+      },
+      {
+        "id": "psdm",
+        "needs": [
+          "membaca rapor monev",
+          "menetapkan poin untuk capaian di luar tabel SOP"
+        ],
+        "note": "peran kecil, usulan"
+      }
+    ],
+    "systems_sharing_one_database": [
+      "Sistem Informasi (CMS + publik)",
+      "Portal PSDM",
+      "Web Kompres (ini)"
+    ],
+    "scope_v1": [
+      "login (PRN atau email)",
+      "daftar peluang + kelola peluang (dua pintu)",
+      "lapor tiga tahap (submit, finalis, pemenang)",
+      "antrean dan keputusan verifikasi dengan pilihan capaian",
+      "poin dan prestasi otomatis",
+      "notifikasi email + kotak masuk portal"
+    ],
+    "scope_v2": [
+      "perubahan Portal PSDM (4 titik poin)",
+      "penetapan poin khusus oleh PSDM",
+      "monev lengkap, rekap, Rapor Merah, Treatment H+14",
+      "PJ Kompres per departemen (One Team-One Departement)",
+      "permintaan mentor, sesi pendampingan, PR"
+    ],
+    "out_of_scope": [
+      "tema terang",
+      "halaman publik prestasi (sudah ada di web sistem informasi)",
+      "pembayaran",
+      "capaian non-lomba di SOP Tabel C (HAKI, jurnal, MBKM, pemateri) pada v1: tetap lewat PSDM",
+      "eksekusi sanksi dan SP (tetap di PSDM)",
+      "absensi, PDH, izin kegiatan (sudah di Portal PSDM)"
+    ],
+    "scope_v3": [
+      "bantuan administrasi Rp100.000 dan setoran 10%",
+      "bimtek finalis, pendamping lomba, permohonan surat",
+      "peminatan lomba",
+      "peringkat dan rekap",
+      "PWA",
+      "notifikasi WhatsApp"
+    ]
+  },
+  "stack": {
+    "principle": "Samakan dengan web sistem informasi agar kode dan kebiasaan tim bisa dipakai ulang. Versi mengikuti repo sistem informasi (Next.js 16, Prisma 7.10.0).",
+    "runtime": "Node.js di server sendiri (bukan Cloudflare Workers)",
+    "framework": "Next.js App Router + TypeScript strict",
+    "database": "Turso (libSQL/SQLite) remote, satu database bersama",
+    "orm": "Prisma dengan adapter libsql versi Node (cek nama paket di dokumentasi Prisma 7 sebelum install)",
+    "validation": "Zod (satu skema dipakai client dan server)",
+    "forms": "react-hook-form + @hookform/resolvers",
+    "ui": [
+      "Tailwind CSS (versi sama dengan sistem informasi; jika v4 definisikan token di @theme)",
+      "shadcn/ui (Radix) sebagai basis komponen, semua dibungkus ulang dengan token sendiri",
+      "vaul untuk bottom sheet",
+      "sonner untuk toast",
+      "class-variance-authority + clsx + tailwind-merge"
+    ],
+    "data_ui": [
+      "@tanstack/react-table (antrean verifikasi)",
+      "Recharts (rekap, v2)"
+    ],
+    "dates": "date-fns + date-fns-tz, semua tampilan waktu WITA",
+    "icons": "lucide-react, hanya lewat wrapper src/components/icons, ukuran 20, stroke 1.75",
+    "fonts": "next/font (diunduh saat build, di-host sendiri)",
+    "upload": "kompres gambar di browser (browser-image-compression); simpan ke Cloudflare R2 yang SAMA dengan web sistem informasi",
+    "anti_bot": "Cloudflare Turnstile",
+    "testing": [
+      "vitest (unit)",
+      "Playwright (e2e + screenshot)",
+      "@axe-core/playwright (aksesibilitas)"
+    ],
+    "lint_format": [
+      "eslint 9 + eslint-config-next (sudah membawa jsx-a11y; aturannya dinaikkan jadi error di eslint.config.mjs)",
+      "stylelint (color-no-hex)",
+      "prettier + prettier-plugin-tailwindcss",
+      "husky + lint-staged"
+    ],
+    "self_hosting": {
+      "build": "next build dengan output: 'standalone', dibungkus Docker multi-stage",
+      "process": "docker compose dengan restart: unless-stopped (alternatif: PM2)",
+      "reverse_proxy": "Caddy (TLS otomatis)",
+      "env": [
+        "TURSO_DATABASE_URL",
+        "TURSO_AUTH_TOKEN",
+        "APP_ORIGIN",
+        "TZ=Asia/Makassar",
+        "SESSION_COOKIE_NAME=kompres_session_id",
+        "TURNSTILE_SITE_KEY",
+        "TURNSTILE_SECRET_KEY",
+        "UPLOAD_DIR",
+        "R2_ACCOUNT_ID",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "R2_BUCKET",
+        "R2_PUBLIC_BASE_URL",
+        "STORAGE_DRIVER=r2",
+        "R2_BUCKET_PRIVATE",
+        "SMTP_HOST=smtp.gmail.com",
+        "SMTP_PORT=587",
+        "SMTP_USER",
+        "SMTP_PASS",
+        "MAIL_FROM_NAME=Kompres PERISAI",
+        "MAIL_REPLY_TO",
+        "MAIL_DAILY_CAP=400",
+        "CRON_SECRET"
+      ],
+      "backup": "cron harian: turso db shell <db> .dump, simpan 14 hari di luar server; jika STORAGE_DRIVER=local, cadangkan UPLOAD_DIR juga",
+      "rate_limit": "in-memory per proses (satu server). Login 10/menit/IP. Laporan 20/jam/akun. Unggah 30/jam/akun.",
+      "health": "GET /api/health menjalankan SELECT 1",
+      "domain_note": "Caddy (HTTPS otomatis) dan Turnstile membutuhkan nama domain atau subdomain. Alamat portal belum diputuskan (lihat open_decisions: domain_portal).",
+      "worker": "Pekerja antrean notifikasi berjalan di proses yang sama (interval 30 detik) atau cron yang memanggil route terproteksi CRON_SECRET."
+    },
+    "notes": [
+      "Optimasi khusus Workers di sistem informasi (WeakMap per ExecutionContext, batchRead pipeline) tidak diperlukan di Node.",
+      "Paket db, auth, dan permissions dipakai bersama lewat monorepo (lihat repo_structure) agar tiga web memperlakukan T_Akun_Role dan T_Sesi dengan cara yang sama."
+    ],
+    "pinned_versions": {
+      "note": "Hasil uji instalasi 2026-12-12. Jangan naikkan tanpa menguji ulang.",
+      "next": "16.5.1",
+      "react": "^19.2",
+      "tailwindcss": "^4",
+      "typescript": "~5.9.3 (eslint-config-next membatasi < 6.1; jangan pakai TypeScript 7)",
+      "eslint": "^9 (eslint-plugin-jsx-a11y belum mendukung 10)",
+      "prisma": "7.10.1 (tag terbaru di registry adalah 8 RC; CLI harus sama dengan @prisma/client)",
+      "@prisma/client_dan_adapter-libsql": "7.10.1",
+      "@libsql/client": "^0.17.0 (syarat adapter-libsql)",
+      "pnpm": "12.29.0 (build script disetujui lewat allowBuilds di pnpm-workspace.yaml)"
+    },
+    "email": {
+      "transport": "SMTP Gmail organisasi lewat nodemailer",
+      "host": "smtp.gmail.com",
+      "port": "587 (STARTTLS); alternatif 465",
+      "auth": "app password 16 karakter (butuh verifikasi dua langkah). Kode dicabut otomatis jika kata sandi akun diganti.",
+      "limits_note": "Akun Gmail pribadi dibatasi sekitar 500 pesan per hari dan 100 penerima per pesan lewat SMTP (verifikasi angka terbaru di halaman resmi Google). Batas aman aplikasi: MAIL_DAILY_CAP=400.",
+      "sender": "nama tampilan 'Kompres PERISAI'; alamat pengirim = akun Gmail; reply-to = alamat Kompres yang dipantau",
+      "delivery_status": "Status di portal berarti 'diterima server surat', bukan 'sudah diterima orang'. Pantulan yang datang belakangan harus dicek manual di kotak masuk pengirim lalu ditandai di portal.",
+      "swappable": "Pengirim diabstraksi (interface MailSender) agar bisa pindah ke layanan khusus hanya dengan mengubah konfigurasi.",
+      "secrets": "SMTP_* hanya di .env di server; tidak pernah di repo atau spesifikasi"
+    }
+  },
+  "repo_structure": {
+    "tool": "pnpm workspaces",
+    "layout": {
+      "apps/kompres": "web ini (Next.js)",
+      "packages/db": "prisma/schema.prisma bersama, factory client, helper query",
+      "packages/auth": "verifikasi password (pbkdf2$10000$sha256$salt:key + format legacy), sesi, cookie",
+      "packages/permissions": "daftar kunci izin dan fungsi can()",
+      "docs/perisai-kompres-web-spec.json": "file ini"
+    },
+    "app_folders": {
+      "src/app": "route (lihat pages)",
+      "src/features/<domain>": "partisipasi, kompetisi, poin, verifikasi, peminatan; masing-masing berisi schema.ts (Zod), queries.ts, actions.ts, components/",
+      "src/components/ui": "primitif berbasis token",
+      "src/components/icons": "satu-satunya tempat import lucide-react",
+      "src/styles/tokens.css": "satu-satunya tempat nilai warna, font, radius"
+    },
+    "naming": {
+      "database": "Indonesia, mengikuti skema yang ada (M_, T_, snake_case)",
+      "code": "Inggris untuk fungsi dan komponen (createParticipation), nama kolom DB tetap Indonesia di lapisan query",
+      "routes": "Indonesia (/lomba-saya, /peluang)"
+    }
+  },
+  "database": {
+    "engine": "Turso libSQL, satu database bersama tiga aplikasi",
+    "conventions": {
+      "timestamps": "INTEGER epoch detik, DEFAULT (unixepoch()); kolom created_at dan updated_at di semua tabel baru kecuali dinyatakan lain",
+      "id_member": "TEXT id_perisai (PRN) dari M_Anggota",
+      "id_new_tables": "INTEGER AUTOINCREMENT, karena berelasi ke T_Kompetisi dan T_Prestasi yang INTEGER",
+      "booleans": "INTEGER 0/1",
+      "enum": "TEXT dengan CHECK"
+    },
+    "existing_tables_used": {
+      "M_Anggota": "identitas; status 'aktif' wajib untuk bisa lapor",
+      "M_Akun": "kredensial login",
+      "M_Role": "kolom modul bernilai cms, psdm, atau kompres",
+      "T_Akun_Role": "many-to-many akun dan role",
+      "T_Sesi": "kolom app_scope bernilai kompres untuk web ini",
+      "T_Kepengurusan": "departemen dan jabatan aktif per periode",
+      "M_Departemen": "snapshot departemen pelapor",
+      "M_Periode": "periode aktif (is_active = 1)",
+      "M_Jurusan_dan_M_Fakultas": "fakultas dan prodi pelapor",
+      "T_Media": "semua berkas unggahan",
+      "T_Kompetisi": "peluang lomba yang dibagikan Kompres",
+      "T_Prestasi_dan_T_Prestasi_Anggota": "portofolio prestasi (dibuat otomatis saat pemenang terverifikasi)",
+      "T_Audit_Log": "jejak aksi",
+      "T_Pengaturan": "konfigurasi (read only dari web ini)"
+    },
+    "new_tables": [
+      {
+        "name": "M_Kategori_Lomba",
+        "purpose": "Daftar baku kategori lomba, menggantikan teks bebas.",
+        "columns": [
+          "id_kategori INTEGER PRIMARY KEY AUTOINCREMENT",
+          "nama_kategori TEXT NOT NULL UNIQUE",
+          "urutan INTEGER NOT NULL DEFAULT 0",
+          "is_utama INTEGER NOT NULL DEFAULT 0",
+          "is_active INTEGER NOT NULL DEFAULT 1",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())",
+          "updated_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "seed": [
+          {
+            "nama": "KTI/Essay",
+            "is_utama": 1
+          },
+          {
+            "nama": "Debat",
+            "is_utama": 1
+          },
+          {
+            "nama": "Poster",
+            "is_utama": 1
+          },
+          {
+            "nama": "Business Plan",
+            "is_utama": 1
+          },
+          {
+            "nama": "Videography",
+            "is_utama": 1
+          }
+        ],
+        "note": "Lima bidang utama organisasi ditandai is_utama=1 (SOP PSDM Tabel C no.14 memberi +7 untuk lomba di luar lima bidang utama). KTI dan Essay digabung; jika Kompres ingin memisahkan, ubah lewat /kompres/kategori."
+      },
+      {
+        "name": "M_Capaian_Lomba",
+        "purpose": "Katalog capaian dan poinnya, bersumber dari SOP PSDM 2026/2027 Lampiran I Tabel C dan D. Verifikator memilih satu capaian per tahap.",
+        "columns": [
+          "id_capaian INTEGER PRIMARY KEY AUTOINCREMENT",
+          "kode TEXT NOT NULL UNIQUE",
+          "nama TEXT NOT NULL",
+          "tahap TEXT NOT NULL",
+          "poin INTEGER",
+          "sop_ref TEXT NOT NULL",
+          "is_v1 INTEGER NOT NULL DEFAULT 1",
+          "hanya_kategori_utama INTEGER NOT NULL DEFAULT 0",
+          "urutan INTEGER NOT NULL DEFAULT 0",
+          "is_active INTEGER NOT NULL DEFAULT 1",
+          "diperbarui_oleh TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())",
+          "updated_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (tahap IN ('submit','finalis','pemenang'))"
+        ],
+        "notes": [
+          "poin NULL berarti 'ditetapkan PSDM' (SOP Pasal 7 ayat 3).",
+          "is_v1=0 untuk capaian non-lomba yang belum ditangani portal (HAKI, jurnal, MBKM, pemateri).",
+          "Mengubah poin katalog tidak mengubah poin yang sudah diberikan (snapshot di T_Poin_Lomba)."
+        ]
+      },
+      {
+        "name": "T_Peminatan_Lomba",
+        "purpose": "Peminatan lomba per anggota per periode (tampil di profil). Form menyusul.",
+        "columns": [
+          "id_peminatan INTEGER PRIMARY KEY AUTOINCREMENT",
+          "id_perisai TEXT NOT NULL REFERENCES M_Anggota(id_perisai) ON DELETE CASCADE",
+          "id_periode INTEGER NOT NULL REFERENCES M_Periode(id_periode) ON DELETE CASCADE",
+          "id_kategori INTEGER REFERENCES M_Kategori_Lomba(id_kategori) ON DELETE RESTRICT",
+          "kategori_lain TEXT",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (id_kategori IS NOT NULL OR kategori_lain IS NOT NULL)",
+          "UNIQUE (id_perisai, id_periode, id_kategori)"
+        ]
+      },
+      {
+        "name": "T_Partisipasi_Lomba",
+        "purpose": "Satu baris per lomba yang diikuti (individu atau satu tim). Induk dari semua tahap.",
+        "columns": [
+          "id_partisipasi INTEGER PRIMARY KEY AUTOINCREMENT",
+          "id_kompetisi INTEGER REFERENCES T_Kompetisi(id_kompetisi) ON DELETE SET NULL",
+          "id_periode INTEGER NOT NULL REFERENCES M_Periode(id_periode) ON DELETE CASCADE",
+          "id_pelapor TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "id_departemen INTEGER REFERENCES M_Departemen(id_departemen) ON DELETE SET NULL",
+          "jenis_peserta TEXT NOT NULL",
+          "judul_kompetisi TEXT NOT NULL",
+          "id_kategori INTEGER REFERENCES M_Kategori_Lomba(id_kategori) ON DELETE RESTRICT",
+          "kategori_lain TEXT",
+          "tingkat TEXT NOT NULL",
+          "penyelenggara TEXT",
+          "judul_karya TEXT",
+          "tahap_tertinggi TEXT",
+          "jenis_kegiatan TEXT NOT NULL DEFAULT 'lomba'",
+          "status_partisipasi TEXT NOT NULL DEFAULT 'berjalan'",
+          "alasan_mundur TEXT",
+          "mode_pelaksanaan TEXT",
+          "luar_kota INTEGER NOT NULL DEFAULT 0",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())",
+          "updated_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (jenis_peserta IN ('individu','tim'))",
+          "CHECK (tingkat IN ('Universitas','Regional','Nasional','Internasional'))",
+          "CHECK (tahap_tertinggi IS NULL OR tahap_tertinggi IN ('submit','finalis','pemenang'))",
+          "CHECK (id_kategori IS NOT NULL OR kategori_lain IS NOT NULL)",
+          "CHECK (jenis_kegiatan IN ('lomba','beasiswa','pendanaan'))",
+          "CHECK (status_partisipasi IN ('berjalan','selesai','mundur'))",
+          "CHECK (mode_pelaksanaan IS NULL OR mode_pelaksanaan IN ('luring','daring'))"
+        ],
+        "indexes": [
+          "(id_periode, id_departemen)",
+          "(id_pelapor)",
+          "(id_kompetisi)"
+        ],
+        "notes": [
+          "id_pelapor nullable + SET NULL agar hapus permanen akun di Portal PSDM tidak gagal dan tidak menghapus catatan tim.",
+          "id_periode dan id_departemen adalah snapshot saat lapor (jabatan bisa berubah).",
+          "judul_kompetisi, kategori, dan tingkat disalin dari T_Kompetisi jika id_kompetisi terisi, supaya catatan tidak berubah jika lomba diedit.",
+          "tahap_tertinggi adalah cache, diperbarui di transaksi yang sama dengan perubahan tahap.",
+          "status_partisipasi='mundur' dengan alasan_mundur dipakai Kompres untuk melaporkan pengurus yang berhenti di tengah lomba (SOP Kompres G). luar_kota menandai kewajiban dokumentasi (SOP Kompres J)."
+        ]
+      },
+      {
+        "name": "T_Partisipasi_Anggota",
+        "purpose": "Anggota tim. Individu = satu baris 'Ketua Tim'.",
+        "columns": [
+          "id_partisipasi_anggota INTEGER PRIMARY KEY AUTOINCREMENT",
+          "id_partisipasi INTEGER NOT NULL REFERENCES T_Partisipasi_Lomba(id_partisipasi) ON DELETE CASCADE",
+          "id_perisai TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "nama_anggota TEXT NOT NULL",
+          "peran TEXT NOT NULL DEFAULT 'Anggota'",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (peran IN ('Ketua Tim','Anggota'))",
+          "UNIQUE (id_partisipasi, id_perisai)"
+        ],
+        "indexes": [
+          "(id_perisai)"
+        ],
+        "notes": [
+          "id_perisai NULL = rekan non-PERISAI (tidak mendapat poin). Sama polanya dengan T_Prestasi_Anggota.",
+          "UNIQUE tetap mengizinkan banyak baris NULL di SQLite, itu perilaku yang diinginkan."
+        ]
+      },
+      {
+        "name": "T_Partisipasi_Tahap",
+        "purpose": "Satu baris per tahap yang dilaporkan. Verifikasi dilakukan per tahap.",
+        "columns": [
+          "id_tahap INTEGER PRIMARY KEY AUTOINCREMENT",
+          "id_partisipasi INTEGER NOT NULL REFERENCES T_Partisipasi_Lomba(id_partisipasi) ON DELETE CASCADE",
+          "tahap TEXT NOT NULL",
+          "tanggal TEXT NOT NULL",
+          "kode_peringkat TEXT",
+          "label_peringkat TEXT",
+          "status_verifikasi TEXT NOT NULL DEFAULT 'menunggu'",
+          "catatan_verifikasi TEXT",
+          "dilaporkan_oleh TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "diverifikasi_oleh TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "diverifikasi_pada INTEGER",
+          "id_capaian INTEGER REFERENCES M_Capaian_Lomba(id_capaian) ON DELETE SET NULL",
+          "status_poin TEXT NOT NULL DEFAULT 'belum'",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())",
+          "updated_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (tahap IN ('submit','finalis','pemenang'))",
+          "CHECK (status_verifikasi IN ('menunggu','terverifikasi','ditolak'))",
+          "CHECK (kode_peringkat IS NULL OR kode_peringkat IN ('juara_1','juara_2','juara_3','juara_harapan','penghargaan_khusus'))",
+          "CHECK (tahap <> 'pemenang' OR (kode_peringkat IS NOT NULL AND label_peringkat IS NOT NULL))",
+          "UNIQUE (id_partisipasi, tahap)",
+          "CHECK (status_poin IN ('belum','diberikan','menunggu_penetapan','tidak_ada'))"
+        ],
+        "indexes": [
+          "(status_verifikasi, created_at)"
+        ],
+        "notes": [
+          "tanggal format YYYY-MM-DD (tanggal submit / tanggal pengumuman).",
+          "label_peringkat adalah teks tampilan bebas (mis. 'Juara 1', 'Best Paper'); kode_peringkat dipakai untuk menghitung poin.",
+          "id_capaian dipilih verifikator saat menyetujui. status_poin: belum (belum diverifikasi), diberikan, menunggu_penetapan (capaian 'ditetapkan PSDM'), tidak_ada (capaian tanpa poin)."
+        ]
+      },
+      {
+        "name": "T_Partisipasi_Berkas",
+        "purpose": "Bukti dan lampiran per tahap, menunjuk ke T_Media.",
+        "columns": [
+          "id_berkas INTEGER PRIMARY KEY AUTOINCREMENT",
+          "id_tahap INTEGER NOT NULL REFERENCES T_Partisipasi_Tahap(id_tahap) ON DELETE CASCADE",
+          "id_media TEXT NOT NULL REFERENCES T_Media(id_media) ON DELETE RESTRICT",
+          "jenis_berkas TEXT NOT NULL",
+          "urutan INTEGER NOT NULL DEFAULT 0",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (jenis_berkas IN ('pamflet','bukti_submit','bukti_finalis','sertifikat','karya','dokumentasi'))"
+        ],
+        "indexes": [
+          "(id_tahap)"
+        ],
+        "notes": [
+          "RESTRICT melindungi bukti dari penghapusan lewat Galeri CMS. Lihat open_decisions: media_restrict."
+        ]
+      },
+      {
+        "name": "T_Poin_Lomba",
+        "purpose": "Poin lomba per anggota, snapshot saat verifikasi. Sumber ketiga total poin PSDM.",
+        "columns": [
+          "id_poin INTEGER PRIMARY KEY AUTOINCREMENT",
+          "id_perisai TEXT NOT NULL REFERENCES M_Anggota(id_perisai) ON DELETE CASCADE",
+          "id_periode INTEGER NOT NULL REFERENCES M_Periode(id_periode) ON DELETE CASCADE",
+          "id_partisipasi INTEGER NOT NULL REFERENCES T_Partisipasi_Lomba(id_partisipasi) ON DELETE CASCADE",
+          "id_tahap INTEGER NOT NULL REFERENCES T_Partisipasi_Tahap(id_tahap) ON DELETE CASCADE",
+          "id_capaian INTEGER REFERENCES M_Capaian_Lomba(id_capaian) ON DELETE SET NULL",
+          "jenis_poin TEXT NOT NULL DEFAULT 'capaian'",
+          "poin_didapat INTEGER NOT NULL",
+          "keterangan TEXT NOT NULL",
+          "dicatat_oleh TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (jenis_poin IN ('capaian','bonus_ketua_tim','penetapan_psdm'))",
+          "UNIQUE (id_tahap, id_perisai, jenis_poin)"
+        ],
+        "indexes": [
+          "(id_periode, id_perisai)",
+          "UNIQUE (id_partisipasi, id_perisai) WHERE jenis_poin = 'bonus_ketua_tim'  -- bonus hanya sekali per lomba"
+        ],
+        "notes": [
+          "poin_didapat sengaja sama dengan T_Absensi dan T_Catatan_PDH agar query PSDM seragam.",
+          "Satu baris per anggota tim berPRN per tahap: poin penuh untuk semua (keputusan poin_tim).",
+          "jenis_poin 'bonus_ketua_tim' (+10, SOP Tabel D no.4) hanya untuk peran 'Ketua Tim' pada lomba tim.",
+          "jenis_poin 'penetapan_psdm' dibuat saat PSDM menetapkan poin capaian di luar tabel.",
+          "Baris tidak append-only: saat verifikasi dicabut, baris tahap itu dihapus dan dibuat ulang dalam satu transaksi."
+        ]
+      },
+      {
+        "name": "T_Notifikasi",
+        "purpose": "Antrean sekaligus riwayat notifikasi (email dan kotak masuk portal).",
+        "columns": [
+          "id_notifikasi INTEGER PRIMARY KEY AUTOINCREMENT",
+          "id_perisai TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "email_tujuan TEXT",
+          "kanal TEXT NOT NULL",
+          "jenis TEXT NOT NULL",
+          "judul TEXT NOT NULL",
+          "isi TEXT NOT NULL",
+          "tautan TEXT",
+          "prioritas INTEGER NOT NULL DEFAULT 5",
+          "status TEXT NOT NULL DEFAULT 'antre'",
+          "percobaan INTEGER NOT NULL DEFAULT 0",
+          "pesan_error TEXT",
+          "jadwal_kirim INTEGER NOT NULL DEFAULT (unixepoch())",
+          "dikirim_pada INTEGER",
+          "dibaca_pada INTEGER",
+          "dedup_key TEXT",
+          "dibuat_oleh TEXT REFERENCES M_Anggota(id_perisai) ON DELETE SET NULL",
+          "created_at INTEGER NOT NULL DEFAULT (unixepoch())"
+        ],
+        "constraints": [
+          "CHECK (kanal IN ('email','portal'))",
+          "CHECK (status IN ('antre','terkirim','gagal','dibatalkan'))",
+          "UNIQUE (dedup_key, kanal, id_perisai)"
+        ],
+        "indexes": [
+          "(kanal, status, jadwal_kirim)",
+          "(id_perisai, dibaca_pada)"
+        ],
+        "notes": [
+          "email_tujuan disalin saat dibuat (snapshot); penerima luar (mentor alumni, rekan non-PERISAI) memakai email_tujuan dengan id_perisai NULL.",
+          "dedup_key mencegah pesan ganda untuk kejadian yang sama, mis. 'verifikasi:123:terverifikasi'.",
+          "Untuk kanal portal, status 'terkirim' berarti tampil di kotak masuk; dibaca_pada diisi saat dibuka."
+        ]
+      }
+    ],
+    "alter_tables": [
+      {
+        "table": "T_Kompetisi",
+        "add_columns": [
+          "id_kategori INTEGER REFERENCES M_Kategori_Lomba(id_kategori) ON DELETE SET NULL",
+          "jenis_peserta TEXT"
+        ],
+        "notes": [
+          "Kedua kolom BOLEH NULL agar lomba lama dan lomba dari form lama tidak error. NULL pada jenis_peserta berarti 'belum ditentukan', bukan 'keduanya'.",
+          "Nilai jenis_peserta: individu, tim, keduanya (divalidasi Zod).",
+          "Kolom lama kategori (teks) tetap diisi dari master saat id_kategori terisi; jika id_kategori kosong, jangan menimpa kategori yang sudah ada.",
+          "tingkat sudah ada (NOT NULL default 'Nasional'). Form baru mewajibkan pilihan eksplisit: Universitas, Regional, Nasional, Internasional."
+        ]
+      },
+      {
+        "table": "T_Prestasi",
+        "add_columns": [
+          "id_partisipasi INTEGER REFERENCES T_Partisipasi_Lomba(id_partisipasi) ON DELETE SET NULL"
+        ],
+        "extra_sql": [
+          "CREATE UNIQUE INDEX IF NOT EXISTS uq_t_prestasi_partisipasi ON T_Prestasi(id_partisipasi) WHERE id_partisipasi IS NOT NULL"
+        ]
+      }
+    ],
+    "data_seed": {
+      "M_Role": [
+        {
+          "nama_role": "KOMPRES_ADMIN",
+          "modul": "kompres",
+          "label": "Admin Kompres",
+          "permissions": [
+            "kompres:read_all",
+            "kompres:verify",
+            "kompres:capaian:manage",
+            "kompres:categories:manage",
+            "kompres:report:read",
+            "kompres:notify",
+            "kompres:monev:manage",
+            "kompres:monev:read",
+            "kompres:mentoring:manage",
+            "kompres:aid:decide",
+            "opportunities:read",
+            "opportunities:create",
+            "opportunities:update",
+            "opportunities:delete"
+          ]
+        },
+        {
+          "nama_role": "KOMPRES_PENGURUS",
+          "modul": "kompres",
+          "label": "Pengurus (Kompres)",
+          "permissions": [
+            "kompres:self:read",
+            "kompres:self:write",
+            "opportunities:read"
+          ]
+        },
+        {
+          "nama_role": "KOMPRES_PSDM",
+          "modul": "kompres",
+          "label": "PSDM (Kompres)",
+          "permissions": [
+            "kompres:self:read",
+            "kompres:self:write",
+            "kompres:read_all",
+            "kompres:points:set",
+            "kompres:monev:read",
+            "opportunities:read"
+          ]
+        }
+      ],
+      "assignment": "KOMPRES_PENGURUS ke semua pengurus aktif. KOMPRES_ADMIN ke Kadep dan staf Kompres. KOMPRES_PSDM ke Kadep dan staf PSDM yang berwenang menetapkan poin.",
+      "M_Capaian_Lomba": {
+        "source": "SOP PSDM 2026/2027 Lampiran I Tabel C",
+        "rows": [
+          {
+            "kode": "INTL_JUARA",
+            "nama": "Juara atau medali tingkat internasional",
+            "tahap": "pemenang",
+            "poin": 75,
+            "sop_ref": "C.1",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "PIMNAS_MEDALI",
+            "nama": "Medali atau juara PIMNAS / kompetisi puncak Kemendikbudristek",
+            "tahap": "pemenang",
+            "poin": 50,
+            "sop_ref": "C.2",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "PILMAPRES_NAS_123",
+            "nama": "Juara 1/2/3 PILMAPRES tingkat nasional",
+            "tahap": "pemenang",
+            "poin": 40,
+            "sop_ref": "C.3",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "DELEGASI",
+            "nama": "Lolos delegasi ke PIMNAS, EXPO, ABDIDAYA, PILMAPRES nasional, atau event internasional",
+            "tahap": "finalis",
+            "poin": 30,
+            "sop_ref": "C.4",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "HAKI",
+            "nama": "HAKI atau paten atas karya inovasi",
+            "tahap": "pemenang",
+            "poin": 30,
+            "sop_ref": "C.5",
+            "is_v1": 0,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "JUARA_NASIONAL",
+            "nama": "Juara lomba tingkat nasional (esai, KTI, debat, dll.)",
+            "tahap": "pemenang",
+            "poin": 25,
+            "sop_ref": "C.6",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "LOLOS_PENDANAAN",
+            "nama": "Lolos pendanaan Kemendikbudristek (PKM, P2MW, PPK Ormawa) atau NUDC, ONMIPA, KDMI, KBMK",
+            "tahap": "finalis",
+            "poin": 25,
+            "sop_ref": "C.7",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "JURNAL",
+            "nama": "Publikasi jurnal ilmiah SINTA/Scopus",
+            "tahap": "pemenang",
+            "poin": 25,
+            "sop_ref": "C.8",
+            "is_v1": 0,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "JUARA_REGIONAL",
+            "nama": "Juara lomba tingkat regional / provinsi",
+            "tahap": "pemenang",
+            "poin": 15,
+            "sop_ref": "C.9",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "MBKM",
+            "nama": "Lolos MBKM atau pertukaran mahasiswa",
+            "tahap": "pemenang",
+            "poin": 15,
+            "sop_ref": "C.10",
+            "is_v1": 0,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "PEMATERI_HIBAH",
+            "nama": "Pemateri forum ilmiah, hibah swasta, atau pameran nasional",
+            "tahap": "pemenang",
+            "poin": 15,
+            "sop_ref": "C.11",
+            "is_v1": 0,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "JUARA_UNIVERSITAS",
+            "nama": "Juara lomba tingkat universitas / lokal",
+            "tahap": "pemenang",
+            "poin": 10,
+            "sop_ref": "C.12",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "SUBMIT_NASIONAL",
+            "nama": "Submit proposal tingkat nasional, pameran lokal, atau artikel media massa",
+            "tahap": "submit",
+            "poin": 10,
+            "sop_ref": "C.13",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "LUAR_BIDANG_UTAMA",
+            "nama": "Ikut atau juara lomba di luar lima bidang utama, masih dalam lingkup riset",
+            "tahap": "pemenang",
+            "poin": 7,
+            "sop_ref": "C.14",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "LAINNYA_PSDM",
+            "nama": "Capaian lain, poin ditetapkan PSDM",
+            "tahap": "pemenang",
+            "poin": null,
+            "sop_ref": "Pasal 7 ayat 3",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          },
+          {
+            "kode": "TANPA_POIN",
+            "nama": "Tidak mendapat poin (mis. ikut serta saja)",
+            "tahap": "submit",
+            "poin": 0,
+            "sop_ref": "-",
+            "is_v1": 1,
+            "hanya_kategori_utama": 0
+          }
+        ],
+        "bonus": {
+          "kode": "BONUS_KETUA_TIM",
+          "nama": "Ketua Tim Lomba",
+          "poin": 10,
+          "sop_ref": "Lampiran I Tabel D no.4",
+          "note": "nilai dibaca dari konstanta konfigurasi; tidak disimpan di katalog"
+        },
+        "note": "Poin diambil persis dari SOP. Jika SOP direvisi, ubah lewat /kompres/capaian, bukan lewat migrasi."
+      }
+    },
+    "migration_procedure": [
+      "Buat file db/migrations/<tanggal>_kompres_portal.sql berisi CREATE TABLE IF NOT EXISTS, CREATE INDEX IF NOT EXISTS, dan ALTER TABLE ... ADD COLUMN saja.",
+      "Uji di salinan: turso db create kompres-staging --from-db <db-utama>.",
+      "Jalankan node db/guard.mjs sql <file> setelah daftar tabel terlindungi diperbarui ke 34 tabel M_/T_ (daftar 9 tabel PSDM lama sudah usang).",
+      "Terapkan ke produksi lewat turso db shell, lalu catat satu baris di _schema_migrations.",
+      "Sinkronkan Prisma lewat salinan SQLite lokal: pnpm db:snapshot <nama-db-turso> lalu pnpm db:pull lalu pnpm db:generate. Jangan memakai migrate dev atau db push."
+    ],
+    "tables_planned_phase_2_3": {
+      "note": "Nama dan tujuan sudah disepakati; kolom dirancang saat fasenya dimulai, setelah keputusan terbuka terjawab.",
+      "tables": [
+        {
+          "name": "T_Monev_Sesi",
+          "purpose": "satu baris per monev: periode, nomor, jendela data, tenggat, status"
+        },
+        {
+          "name": "T_Monev_Respons",
+          "purpose": "jawaban per pengurus per monev; snapshot jumlah lomba menurut sistem"
+        },
+        {
+          "name": "T_Monev_Tim",
+          "purpose": "keaktifan dan rating per lomba tim"
+        },
+        {
+          "name": "T_Monev_Catatan_Tim",
+          "purpose": "jawaban sensitif, dibatasi izin dan diaudit"
+        },
+        {
+          "name": "T_Monev_Rapor",
+          "purpose": "Rapor Merah, jenis (nihil partisipasi, belum capai target), tenggat H+14, hasil"
+        },
+        {
+          "name": "T_PJ_Kompres",
+          "purpose": "penugasan PJ Kompres per departemen dan Trisula"
+        },
+        {
+          "name": "M_Mentor",
+          "purpose": "mentor, termasuk alumni yang tidak ada di M_Anggota"
+        },
+        {
+          "name": "T_Pendampingan",
+          "purpose": "permintaan mentor, bimtek, pendamping lomba"
+        },
+        {
+          "name": "T_Sesi_Pendampingan",
+          "purpose": "pertemuan: tanggal, mode, ringkasan"
+        },
+        {
+          "name": "T_Tugas_Pendampingan",
+          "purpose": "PR per sesi dengan tenggat dan status per peserta"
+        },
+        {
+          "name": "T_Bantuan_Administrasi",
+          "purpose": "pengajuan Rp100.000, keputusan mentor, setoran 10%"
+        },
+        {
+          "name": "T_Permohonan_Surat",
+          "purpose": "surat rekomendasi atau proposal sampai diteruskan ke Sekum"
+        }
+      ],
+      "extra_berkas_jenis": [
+        "pamflet_juara",
+        "guidebook",
+        "draft_karya",
+        "dokumentasi_monev"
+      ],
+      "note_berkas": "CHECK jenis_berkas di T_Partisipasi_Berkas hanya memuat enam jenis awal. Jenis tambahan dipakai tabel fase 2-3 atau ditambah lewat migrasi pada fasenya."
+    },
+    "create_order": [
+      "M_Kategori_Lomba",
+      "M_Capaian_Lomba",
+      "T_Peminatan_Lomba",
+      "T_Partisipasi_Lomba",
+      "T_Partisipasi_Anggota",
+      "T_Partisipasi_Tahap",
+      "T_Partisipasi_Berkas",
+      "T_Poin_Lomba",
+      "T_Notifikasi"
+    ]
+  },
+  "auth_rbac": {
+    "login": {
+      "identifier": "ID PRN (dengan atau tanpa spasi, dikapitalkan otomatis) atau email, dicocokkan ke M_Anggota (email unik). Alamat email tidak boleh diubah dari portal Kompres; perubahan lewat PSDM atau CMS karena email juga identitas login di web lain.",
+      "password": "diverifikasi ke M_Akun.password_hash lewat packages/auth (pbkdf2$10000$sha256$salt:key; format legacy didukung dan di-rehash saat login berhasil)",
+      "turnstile": "wajib di produksi",
+      "rate_limit": "10 percobaan per menit per IP, HTTP 429",
+      "session": {
+        "cookie": "kompres_session_id (HttpOnly, Secure, SameSite=Lax, host-only)",
+        "table": "T_Sesi",
+        "app_scope": "kompres",
+        "ttl_days": 7
+      },
+      "eligibility": "akun M_Akun.is_active = 1 dan M_Anggota.status = 'aktif' dan punya salah satu role modul kompres di T_Akun_Role"
+    },
+    "permissions": {
+      "format": "domain:aksi atau domain:objek:aksi, sama seperti kunci CMS dan PSDM",
+      "new": [
+        {
+          "key": "kompres:self:read",
+          "meaning": "lihat lomba dan poin milik sendiri atau yang timnya melibatkan dirinya"
+        },
+        {
+          "key": "kompres:self:write",
+          "meaning": "buat laporan, tambah tahap, ajukan ulang tahap yang ditolak"
+        },
+        {
+          "key": "kompres:read_all",
+          "meaning": "lihat semua laporan dan rekap"
+        },
+        {
+          "key": "kompres:verify",
+          "meaning": "setujui atau tolak tahap"
+        },
+        {
+          "key": "kompres:categories:manage",
+          "meaning": "ubah kategori lomba"
+        },
+        {
+          "key": "kompres:report:read",
+          "meaning": "lihat rekap dan grafik"
+        },
+        {
+          "key": "kompres:capaian:manage",
+          "meaning": "ubah katalog capaian dan poinnya"
+        },
+        {
+          "key": "kompres:points:set",
+          "meaning": "menetapkan poin untuk capaian 'ditetapkan PSDM' (peran PSDM)"
+        },
+        {
+          "key": "kompres:notify",
+          "meaning": "kirim pesan bebas ke pengurus"
+        },
+        {
+          "key": "kompres:monev:manage",
+          "meaning": "membuka dan menutup sesi monev, mengelola Rapor Merah (fase 2)"
+        },
+        {
+          "key": "kompres:monev:read",
+          "meaning": "melihat rekap monev (Kompres dan PSDM)"
+        },
+        {
+          "key": "kompres:monev:sensitive",
+          "meaning": "membuka catatan sensitif monev; setiap akses diaudit (usulan: Kadep Kompres saja)"
+        },
+        {
+          "key": "kompres:mentoring:manage",
+          "meaning": "mengelola mentor, pendampingan, bimtek (fase 2-3)"
+        },
+        {
+          "key": "kompres:aid:decide",
+          "meaning": "memutuskan bantuan administrasi (fase 3)"
+        }
+      ],
+      "reused_from_cms": [
+        "opportunities:read",
+        "opportunities:create",
+        "opportunities:update",
+        "opportunities:delete"
+      ]
+    },
+    "rules": [
+      "Pengurus hanya melihat laporan miliknya atau yang dia menjadi anggota timnya.",
+      "Verifikator tidak boleh memverifikasi laporan yang melibatkan dirinya (sebagai pelapor atau anggota tim). Laporan itu harus diverifikasi verifikator lain.",
+      "Setiap server action memeriksa sesi, app_scope, izin, lalu validasi Zod, dalam urutan itu.",
+      "Pengguna dengan beberapa role melihat tombol pindah ruang (Pengurus, Kompres, PSDM).",
+      "Aksi KOMPRES_PSDM terbatas pada baca rekap dan menetapkan poin; tidak bisa memverifikasi laporan."
+    ],
+    "psdm_compat": "Role Kompres memakai modul 'kompres', sehingga Portal PSDM (yang memfilter M_Role WHERE modul = 'psdm') tidak terpengaruh."
+  },
+  "business_rules": {
+    "stages": {
+      "order": [
+        "submit",
+        "finalis",
+        "pemenang"
+      ],
+      "meaning": {
+        "submit": "karya atau pendaftaran sudah dikirim",
+        "finalis": "lolos finalis",
+        "pemenang": "meraih peringkat atau penghargaan"
+      },
+      "creation": "Laporan boleh dimulai dari tahap mana pun (pengurus sering melapor setelah menang). Hanya tahap yang dilaporkan yang punya baris di T_Partisipasi_Tahap.",
+      "points_independent": "Setiap tahap terverifikasi mendapat poin dari capaian yang dipilih verifikator (M_Capaian_Lomba). Tahap sebelumnya tidak otomatis memberi poin."
+    },
+    "verification": {
+      "statuses": {
+        "menunggu": "baru dikirim atau diajukan ulang",
+        "terverifikasi": "disetujui, poin dan prestasi dibuat",
+        "ditolak": "wajib ada catatan, pelapor bisa memperbaiki lalu ajukan ulang (kembali ke menunggu)"
+      },
+      "locking": "Tahap terverifikasi tidak bisa diedit pelapor. Untuk mengubahnya, verifikator menolaknya kembali (poin ikut dibatalkan) lalu pelapor memperbaiki.",
+      "transaction_on_approve": [
+        "Verifikator memilih id_capaian (wajib kecuali bukan tahap berpoin). Sistem menyarankan capaian berdasarkan tingkat dan peringkat, tetapi keputusan di verifikator.",
+        "UPDATE T_Partisipasi_Tahap: status_verifikasi='terverifikasi', id_capaian, diverifikasi_oleh, diverifikasi_pada",
+        "Jika capaian.poin NOT NULL: INSERT T_Poin_Lomba (jenis_poin='capaian') satu baris per anggota berPRN dengan poin penuh; status_poin='diberikan'",
+        "Jika capaian = LAINNYA_PSDM: status_poin='menunggu_penetapan', tidak ada baris poin sampai PSDM menetapkan",
+        "Jika lomba tim dan ada 'Ketua Tim' berPRN dan bonus belum pernah diberikan: INSERT T_Poin_Lomba (jenis_poin='bonus_ketua_tim', +10)",
+        "Perbarui tahap_tertinggi pada T_Partisipasi_Lomba",
+        "Jika tahap = 'pemenang': buat atau perbarui T_Prestasi dan T_Prestasi_Anggota",
+        "INSERT T_Audit_Log (VERIFY_STAGE) dan antrekan notifikasi ke semua anggota tim",
+        "Seluruh langkah dalam satu transaksi; notifikasi dibuat di transaksi yang sama (outbox)"
+      ],
+      "transaction_on_reject_or_revoke": [
+        "UPDATE status_verifikasi='ditolak', catatan_verifikasi, status_poin='belum', id_capaian=NULL",
+        "DELETE T_Poin_Lomba WHERE id_tahap = ?",
+        "Jika bonus ketua tim berasal dari tahap ini dan tidak ada tahap lain terverifikasi: hapus bonus",
+        "Jika tahap = 'pemenang': hapus T_Prestasi dengan id_partisipasi tersebut",
+        "Hitung ulang tahap_tertinggi (hanya tahap terverifikasi)",
+        "INSERT T_Audit_Log (REJECT_STAGE) dan antrekan notifikasi ke tim"
+      ],
+      "missing_rule": "Jika capaian bernilai 0 atau TANPA_POIN: verifikasi tetap sah, status_poin='tidak_ada'."
+    },
+    "team": {
+      "individu": "satu baris T_Partisipasi_Anggota, peran 'Ketua Tim', milik pelapor",
+      "tim": "pelapor = 'Ketua Tim'; anggota lain dipilih dari M_Anggota (status aktif) atau diketik manual sebagai non-PERISAI (id_perisai NULL, tanpa poin)",
+      "duplicate_guard": "Jika id_kompetisi terisi dan salah satu anggota sudah ada di partisipasi lain untuk lomba yang sama, tampilkan peringatan dan minta konfirmasi. Bukan blokir keras.",
+      "visibility": "semua anggota tim berpoin melihat laporan itu di Lomba saya",
+      "points": "Setiap anggota tim yang punya id_perisai mendapat poin PENUH dari capaian yang dipilih (keputusan 2026-12-14). Anggota non-PERISAI tidak mendapat poin. Peran 'Ketua Tim' pada lomba tim mendapat tambahan bonus +10 sekali per lomba."
+    },
+    "prestasi_auto_create": {
+      "trigger": "tahap pemenang terverifikasi",
+      "mapping": {
+        "T_Prestasi.id_perisai": "anggota dengan peran 'Ketua Tim' yang punya PRN; jika tidak ada, anggota berPRN pertama; jika tetap tidak ada, jangan buat prestasi",
+        "nama_kompetisi": "T_Partisipasi_Lomba.judul_kompetisi",
+        "judul_karya": "T_Partisipasi_Lomba.judul_karya",
+        "kategori": "nama_kategori atau kategori_lain",
+        "tingkat": "T_Partisipasi_Lomba.tingkat",
+        "peringkat": "T_Partisipasi_Tahap.label_peringkat",
+        "tahun": "tahun dari T_Partisipasi_Tahap.tanggal",
+        "penyelenggara": "T_Partisipasi_Lomba.penyelenggara",
+        "foto_dokumentasi": "URL T_Media berkas jenis 'dokumentasi' pertama",
+        "link_sertifikat": "URL T_Media berkas jenis 'sertifikat'",
+        "id_partisipasi": "id partisipasi (unik)"
+      }
+    },
+    "files": {
+      "allowed_mime": [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/avif",
+        "application/pdf"
+      ],
+      "rejected": "SVG ditolak (risiko Stored XSS). Validasi MIME dan magic bytes.",
+      "max_size_mb": 10,
+      "client_compression": "gambar bukan GIF dengan sisi > 1920px atau ukuran > 900 KB di-resize maks 1920px dan dikonversi ke WebP kualitas 0.84 sebelum diunggah",
+      "per_type_limit": {
+        "default": 1,
+        "dokumentasi": 5
+      },
+      "required_by_stage": {
+        "submit": {
+          "required": [
+            "bukti_submit"
+          ],
+          "required_if_no_kompetisi": [
+            "pamflet"
+          ],
+          "optional": [
+            "pamflet"
+          ]
+        },
+        "finalis": {
+          "required": [
+            "bukti_finalis"
+          ],
+          "optional": []
+        },
+        "pemenang": {
+          "required": [
+            "sertifikat",
+            "dokumentasi"
+          ],
+          "optional": [
+            "karya",
+            "pamflet_juara"
+          ]
+        }
+      },
+      "note": "Sertifikat wajib di web ini, lebih ketat daripada Google Form.",
+      "visibility": {
+        "publik": [
+          "poster peluang (link_poster)"
+        ],
+        "privat": [
+          "bukti_submit",
+          "bukti_finalis",
+          "sertifikat",
+          "karya",
+          "dokumentasi",
+          "pamflet",
+          "draft_karya",
+          "guidebook"
+        ],
+        "mekanisme": "Berkas privat disimpan di bucket privat dan hanya diakses lewat route /api/berkas/[id] yang memeriksa sesi dan hak (pelapor, anggota tim, verifikator, PSDM). Tidak ada URL publik."
+      }
+    },
+    "scale_values": [
+      "Universitas",
+      "Regional",
+      "Nasional",
+      "Internasional"
+    ],
+    "winner_codes": {
+      "juara_1": "Juara 1",
+      "juara_2": "Juara 2",
+      "juara_3": "Juara 3",
+      "juara_harapan": "Juara harapan",
+      "penghargaan_khusus": "Penghargaan khusus (Best Paper, Favorit, dll.)"
+    },
+    "period": "id_periode partisipasi = periode aktif saat laporan dibuat. Poin selalu disekat per periode, sama seperti poin PSDM.",
+    "autofill": [
+      "nama",
+      "PRN",
+      "departemen dan jabatan (T_Kepengurusan aktif)",
+      "fakultas dan prodi (M_Jurusan, M_Fakultas)"
+    ],
+    "opportunity_sharing": {
+      "who": "KOMPRES_ADMIN (izin opportunities:*)",
+      "flow": "Simpan ke T_Kompetisi dengan status 'published'. Web sistem informasi menampilkannya di /peluang tanpa integrasi tambahan.",
+      "fields_written": [
+        "tipe",
+        "nama_kompetisi",
+        "slug",
+        "kategori (teks dari master)",
+        "id_kategori",
+        "jenis_peserta",
+        "tingkat",
+        "penyelenggara",
+        "deskripsi",
+        "deadline_pendaftaran",
+        "tanggal_pelaksanaan",
+        "link_pendaftaran",
+        "link_panduan",
+        "link_poster",
+        "status",
+        "tanggal_publish",
+        "penulis_id",
+        "id_departemen (Kompres)"
+      ],
+      "open_status": "Buka atau tutup dihitung dari deadline_pendaftaran >= sekarang (WITA), tidak disimpan.",
+      "two_doors": "Input dari portal Kompres dan dari web sistem informasi ke T_Kompetisi yang sama. Kedua pintu memakai pemetaan tipe yang sama (lihat open_decisions: tipe_kompetisi), mengisi penulis_id dan diperbarui_oleh, serta mencatat _source ('kompres' atau 'sistem-informasi') di T_Audit_Log.data_baru. Edit bersamaan dicegah dengan perbandingan updated_at.",
+      "whatsapp_text": "Tombol 'Salin teks' menghasilkan pesan siap kirim ke komunitas info lomba.",
+      "optional_revalidate": "Opsional: web sistem informasi menyediakan endpoint berpengaman rahasia yang memanggil revalidatePublicPaths(); portal memanggilnya setelah menyimpan agar tidak menunggu cache 5 menit."
+    },
+    "audit": {
+      "actions": [
+        "CREATE_PARTICIPATION",
+        "ADD_STAGE",
+        "RESUBMIT_STAGE",
+        "VERIFY_STAGE",
+        "REJECT_STAGE",
+        "SAVE_COMPETITION_CATEGORY",
+        "CREATE_OPPORTUNITY",
+        "UPDATE_OPPORTUNITY",
+        "DELETE_OPPORTUNITY",
+        "SAVE_INTEREST",
+        "SAVE_POINT_CATALOG",
+        "SET_CUSTOM_POINTS",
+        "SEND_NOTIFICATION"
+      ],
+      "entities": [
+        "partisipasi",
+        "tahap",
+        "aturan_poin",
+        "kategori_lomba",
+        "kompetisi",
+        "peminatan"
+      ],
+      "actor_metadata": "data_baru menyertakan _actor: { prn, name, role }, sama dengan CMS"
+    },
+    "points_custom_psdm": "Peran PSDM membuka daftar tahap berstatus menunggu_penetapan, mengisi poin dan alasan, lalu sistem membuat T_Poin_Lomba jenis_poin='penetapan_psdm' untuk semua anggota tim berPRN dan mengubah status_poin menjadi diberikan.",
+    "sop_deadlines": [
+      {
+        "rule": "Permintaan mentor paling lambat 2 minggu sebelum submit, dengan draft karya",
+        "source": "SOP Kompres F",
+        "enforcement": "peringatan",
+        "phase": 2
+      },
+      {
+        "rule": "Bantuan administrasi: karya + guidebook 5 hari sebelum submit",
+        "source": "SOP Kompres B",
+        "enforcement": "blokir pengajuan",
+        "phase": 3
+      },
+      {
+        "rule": "Mentor memutuskan bantuan dalam 3 hari; penolakan wajib beralasan",
+        "source": "SOP Kompres B",
+        "enforcement": "penanda terlambat",
+        "phase": 3
+      },
+      {
+        "rule": "Pemenang menyisihkan 10% uang pembinaan",
+        "source": "SOP Kompres B",
+        "enforcement": "pencatatan setoran",
+        "phase": 3
+      },
+      {
+        "rule": "Bimtek diminta paling lambat 4 hari sebelum dibutuhkan; hanya untuk finalis terverifikasi",
+        "source": "SOP Kompres H",
+        "enforcement": "validasi tanggal dan tahap",
+        "phase": 3
+      },
+      {
+        "rule": "Monev tiap 2 bulan, untuk semua pengurus",
+        "source": "SOP Kompres D.2",
+        "enforcement": "sesi diusulkan otomatis",
+        "phase": 2
+      },
+      {
+        "rule": "Rapor Merah: nihil partisipasi atau belum capai target; Treatment H+14",
+        "source": "SOP PSDM Pasal 10",
+        "enforcement": "hitung mundur, cek otomatis laporan baru, serahkan ke PSDM jika gagal. Rumus persis menunggu keputusan",
+        "phase": 2
+      }
+    ]
+  },
+  "points": {
+    "psdm_current_state": {
+      "storage": "Tidak ada saldo poin di M_Anggota atau T_Kepengurusan. Total dihitung saat dibaca dari snapshot poin_didapat pada periode aktif.",
+      "sources": [
+        "T_Absensi.poin_didapat, JOIN T_Kegiatan WHERE id_periode = periode aktif",
+        "T_Catatan_PDH.poin_didapat, JOIN T_Sesi_PDH WHERE id_periode = periode aktif AND is_skipped = 0"
+      ]
+    },
+    "new_source": "T_Poin_Lomba.poin_didapat WHERE id_periode = periode aktif",
+    "psdm_code_changes_required": [
+      "GET /api/points/leaderboard (src/server/routes/points.ts): tambah agregasi SUM(poin_didapat) dari T_Poin_Lomba ke totalPoints",
+      "GET /api/points/history/:userId: gabungkan baris lomba ke mergedHistory dengan source 'LOMBA'",
+      "GET /api/points/log + PointsLogPanel.tsx: tampilkan mutasi lomba dan tambahkan filter sumber",
+      "DashboardView.tsx + /api/sync/live: kartu 'Total Poin Anda' harus ikut menjumlahkan poin lomba, karena kartu ini menghitung sendiri di client",
+      "Riwayat dan buku besar: tampilkan keterangan, jenis_poin, dan tahap lomba untuk baris lomba"
+    ],
+    "recommendation": "Satukan perhitungan total poin ke satu fungsi di server PSDM (mis. getPointsSummary) sebelum menambah sumber ketiga, supaya empat titik di atas tidak berbeda hasil. Rilis perubahan PSDM di balik flag; selama T_Poin_Lomba kosong dampaknya nol.",
+    "calculation": "poin_didapat = M_Capaian_Lomba.poin dari capaian yang dipilih verifikator, diberikan PENUH ke setiap anggota tim berPRN (keputusan poin_tim). Bonus Ketua Tim +10 diberikan sekali per lomba tim. Ikut serta saja tidak memberi poin (SOP menegakkan kewajiban lewat hukuman, bukan hadiah).",
+    "fk_policy": {
+      "owner": "id_perisai ON DELETE CASCADE",
+      "audit_columns": "dicatat_oleh, diverifikasi_oleh, dilaporkan_oleh, id_pelapor ON DELETE SET NULL dan nullable"
+    },
+    "catalog": "Lihat database.data_seed.M_Capaian_Lomba (bersumber dari SOP Tabel C dan D).",
+    "boundary": "Portal Kompres hanya MENAMBAH poin. Poin dasar 100 dan ambang SP (50, 30, 15) tetap dihitung di PSDM, dan poin lomba memengaruhinya, sehingga bukti dan audit harus ketat (SOP Pasal 6 ayat 3: manipulasi bukti = pelanggaran berat)."
+  },
+  "forms": {
+    "source_forms_mapping": [
+      {
+        "google_field": "Nama Lengkap / Nama",
+        "web": "otomatis dari akun"
+      },
+      {
+        "google_field": "Jabatan/Departemen",
+        "web": "otomatis: id_departemen snapshot dari T_Kepengurusan aktif"
+      },
+      {
+        "google_field": "Fakultas/Prodi",
+        "web": "otomatis dari M_Jurusan dan M_Fakultas"
+      },
+      {
+        "google_field": "Lomba yang diikuti (Individu/Kelompok/Tim)",
+        "web": "T_Partisipasi_Lomba.jenis_peserta (individu atau tim)"
+      },
+      {
+        "google_field": "Judul Kompetisi",
+        "web": "pilih T_Kompetisi (id_kompetisi) atau ketik manual (judul_kompetisi)"
+      },
+      {
+        "google_field": "Kategori Lomba (+ Yang lain)",
+        "web": "id_kategori atau kategori_lain"
+      },
+      {
+        "google_field": "Skala Lomba (+ Yang lain)",
+        "web": "tingkat, hanya 4 nilai baku (Universitas, Regional, Nasional, Internasional). 'Internal' di form lama dipetakan ke Universitas; tidak ada 'Yang lain'"
+      },
+      {
+        "google_field": "Unggah Pamflet/Brosur",
+        "web": "T_Partisipasi_Berkas jenis 'pamflet'"
+      },
+      {
+        "google_field": "Bukti submit karya",
+        "web": "berkas 'bukti_submit' pada tahap submit"
+      },
+      {
+        "google_field": "Tanggal Submit Lomba",
+        "web": "T_Partisipasi_Tahap.tanggal (tahap submit)"
+      },
+      {
+        "google_field": "Bukti Lolos Finalis",
+        "web": "berkas 'bukti_finalis' pada tahap finalis"
+      },
+      {
+        "google_field": "Detail Kategori Lomba (teks bebas: 'Juara 1 Lomba Debat Nasional oleh ...')",
+        "web": "dipecah: kode_peringkat + label_peringkat, tingkat, penyelenggara"
+      },
+      {
+        "google_field": "Tema/Judul Lomba (form pemenang)",
+        "web": "judul_karya"
+      },
+      {
+        "google_field": "Sertifikat penyelenggara",
+        "web": "berkas 'sertifikat'"
+      },
+      {
+        "google_field": "Karya yang dimenangkan",
+        "web": "berkas 'karya'"
+      },
+      {
+        "google_field": "Dokumentasi kegiatan",
+        "web": "berkas 'dokumentasi'"
+      }
+    ],
+    "wizard_report_new": {
+      "route": "/lapor/baru",
+      "steps": [
+        {
+          "id": "lomba",
+          "title": "Pilih lomba",
+          "fields": [
+            "kompetisi (combobox T_Kompetisi, boleh kosong)",
+            "judul_kompetisi (wajib jika kompetisi kosong)",
+            "penyelenggara (jika manual)",
+            "id_kategori atau kategori_lain",
+            "tingkat",
+            "judul_karya (opsional)",
+            "jenis_kegiatan (lomba, beasiswa, pendanaan; default lomba)"
+          ]
+        },
+        {
+          "id": "peserta",
+          "title": "Peserta",
+          "fields": [
+            "jenis_peserta",
+            "anggota tim (combobox M_Anggota aktif + input manual non-PERISAI), hanya jika tim"
+          ]
+        },
+        {
+          "id": "tahap",
+          "title": "Tahap yang dilaporkan",
+          "fields": [
+            "tahap (submit, finalis, pemenang)",
+            "tanggal",
+            "kode_peringkat dan label_peringkat (hanya pemenang)"
+          ]
+        },
+        {
+          "id": "bukti",
+          "title": "Bukti",
+          "fields": [
+            "unggah berkas sesuai business_rules.files.required_by_stage"
+          ]
+        },
+        {
+          "id": "tinjau",
+          "title": "Tinjau dan kirim",
+          "fields": [
+            "ringkasan semua isian",
+            "tombol Kirim laporan"
+          ]
+        }
+      ],
+      "behavior": [
+        "draft isian disimpan otomatis di perangkat (localStorage) sampai terkirim",
+        "tombol aksi menempel di bawah layar pada HP",
+        "tombol Kirim dinonaktifkan selama unggahan berjalan",
+        "kompetisi dari query ?kompetisi=<slug> mengisi langkah 1 otomatis"
+      ]
+    },
+    "form_add_stage": {
+      "route": "/lomba-saya/[id]",
+      "fields": [
+        "tahap (hanya yang belum ada)",
+        "tanggal",
+        "kode_peringkat + label_peringkat (pemenang)",
+        "berkas wajib tahap itu"
+      ]
+    },
+    "form_verify": {
+      "route": "/kompres/verifikasi/[idTahap]",
+      "fields": [
+        "keputusan (setujui, tolak)",
+        "id_capaian (wajib saat setuju untuk tahap berpoin; saran otomatis ditampilkan)",
+        "pratinjau poin per anggota tim (termasuk bonus ketua tim)",
+        "catatan_verifikasi (wajib jika tolak, min 10 karakter)"
+      ]
+    },
+    "form_opportunity": {
+      "route": "/kompres/peluang/baru dan /kompres/peluang/[id]",
+      "fields": [
+        {
+          "name": "nama_kompetisi",
+          "type": "text",
+          "required": true,
+          "min": 3
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "required": false,
+          "note": "otomatis dan unik jika kosong"
+        },
+        {
+          "name": "penyelenggara",
+          "type": "text",
+          "required": true,
+          "min": 2
+        },
+        {
+          "name": "tipe",
+          "type": "select",
+          "required": true,
+          "note": "lihat open_decisions: tipe_kompetisi"
+        },
+        {
+          "name": "id_kategori",
+          "type": "select",
+          "required": true,
+          "note": "Wajib di portal Kompres; opsional di web sistem informasi (NULL = belum ditentukan, ditandai 'perlu dilengkapi')"
+        },
+        {
+          "name": "tingkat",
+          "type": "select",
+          "required": true,
+          "options": [
+            "Universitas",
+            "Regional",
+            "Nasional",
+            "Internasional"
+          ]
+        },
+        {
+          "name": "jenis_peserta",
+          "type": "select",
+          "required": false,
+          "options": [
+            "individu",
+            "tim",
+            "keduanya"
+          ],
+          "note": "Opsional di kedua web. Opsi 'Belum ditentukan' = NULL"
+        },
+        {
+          "name": "deadline_pendaftaran",
+          "type": "date",
+          "required": true,
+          "note": "disimpan epoch WITA; di database boleh NULL, di form wajib"
+        },
+        {
+          "name": "deskripsi",
+          "type": "textarea",
+          "required": true,
+          "min": 10
+        },
+        {
+          "name": "link_pendaftaran",
+          "type": "url",
+          "required": false
+        },
+        {
+          "name": "link_panduan",
+          "type": "url",
+          "required": false
+        },
+        {
+          "name": "link_poster",
+          "type": "media",
+          "required": false
+        }
+      ]
+    },
+    "form_interest": {
+      "route": "/profil/peminatan",
+      "status": "menunggu form dari Kompres",
+      "table": "T_Peminatan_Lomba"
+    },
+    "form_notification_compose": {
+      "route": "/kompres/notifikasi/baru",
+      "fields": [
+        "penerima (lihat notifications.recipients.chooser)",
+        "judul",
+        "isi (teks sederhana)",
+        "tautan (opsional)",
+        "jadwal kirim (opsional)"
+      ],
+      "preview": "jumlah penerima, jumlah email bermasalah, alamat luar"
+    }
+  },
+  "pages": [
+    {
+      "path": "/masuk",
+      "area": "publik",
+      "purpose": "login PRN/email + kata sandi + Turnstile",
+      "tables": [
+        "M_Anggota",
+        "M_Akun",
+        "T_Sesi"
+      ]
+    },
+    {
+      "path": "/",
+      "area": "pengurus",
+      "permission": "kompres:self:read",
+      "purpose": "beranda: lomba aktif saya dengan podium stepper, total poin dan peringkat, peluang yang segera tutup, tombol Lapor lomba",
+      "tables": [
+        "T_Partisipasi_Lomba",
+        "T_Partisipasi_Tahap",
+        "T_Poin_Lomba",
+        "T_Absensi",
+        "T_Catatan_PDH",
+        "T_Kompetisi"
+      ],
+      "note": "total poin di sini harus sama dengan leaderboard PSDM, jadi hitung dari tiga sumber dengan fungsi yang sama"
+    },
+    {
+      "path": "/peluang",
+      "area": "pengurus",
+      "permission": "opportunities:read",
+      "purpose": "daftar peluang dengan filter kategori, tingkat, dan status buka/tutup; penanda 'sesuai minat' (v2)",
+      "tables": [
+        "T_Kompetisi",
+        "M_Kategori_Lomba"
+      ]
+    },
+    {
+      "path": "/peluang/[slug]",
+      "area": "pengurus",
+      "permission": "opportunities:read",
+      "purpose": "detail peluang + tombol Lapor ikut serta (membuka /lapor/baru?kompetisi=slug)"
+    },
+    {
+      "path": "/lapor/baru",
+      "area": "pengurus",
+      "permission": "kompres:self:write",
+      "purpose": "wizard lapor (lihat forms.wizard_report_new)"
+    },
+    {
+      "path": "/lomba-saya",
+      "area": "pengurus",
+      "permission": "kompres:self:read",
+      "purpose": "daftar lomba saya dengan status tahap terakhir"
+    },
+    {
+      "path": "/lomba-saya/[id]",
+      "area": "pengurus",
+      "permission": "kompres:self:read",
+      "purpose": "detail: podium stepper, anggota tim, berkas, catatan penolakan, tombol Tambah tahap dan Perbaiki dan kirim ulang",
+      "tables": [
+        "T_Partisipasi_Lomba",
+        "T_Partisipasi_Anggota",
+        "T_Partisipasi_Tahap",
+        "T_Partisipasi_Berkas",
+        "T_Media"
+      ]
+    },
+    {
+      "path": "/poin",
+      "area": "pengurus",
+      "permission": "kompres:self:read",
+      "purpose": "ringkasan poin dan riwayat gabungan kegiatan, PDH, lomba",
+      "note": "riwayat lomba dari T_Poin_Lomba; tiga sumber digabung seperti /api/points/history PSDM"
+    },
+    {
+      "path": "/peringkat",
+      "area": "pengurus",
+      "permission": "kompres:self:read",
+      "purpose": "peringkat total poin periode aktif (v2)"
+    },
+    {
+      "path": "/profil",
+      "area": "pengurus",
+      "permission": "kompres:self:read",
+      "purpose": "data diri, riwayat lomba, sertifikat; peminatan di /profil/peminatan (v2)"
+    },
+    {
+      "path": "/kompres",
+      "area": "kompres",
+      "permission": "kompres:read_all",
+      "purpose": "dasbor: jumlah menunggu verifikasi, lomba bulan ini, peluang segera tutup"
+    },
+    {
+      "path": "/kompres/verifikasi",
+      "area": "kompres",
+      "permission": "kompres:verify",
+      "purpose": "antrean tahap berstatus menunggu, urut terlama, filter tahap dan departemen",
+      "components": [
+        "TanStack Table di desktop, daftar baris di HP"
+      ]
+    },
+    {
+      "path": "/kompres/verifikasi/[idTahap]",
+      "area": "kompres",
+      "permission": "kompres:verify",
+      "purpose": "tinjau: data di satu sisi, pratinjau berkas di sisi lain (di HP: tab Data dan Bukti), tombol Setujui dan Tolak dengan catatan; menampilkan poin yang akan diberikan per anggota"
+    },
+    {
+      "path": "/kompres/peluang",
+      "area": "kompres",
+      "permission": "opportunities:read",
+      "purpose": "kelola peluang (daftar, tambah, ubah, hapus)"
+    },
+    {
+      "path": "/kompres/rekap",
+      "area": "kompres",
+      "permission": "kompres:report:read",
+      "purpose": "rekap per kategori, tingkat, departemen, dan juara (v2)"
+    },
+    {
+      "path": "/kompres/kategori",
+      "area": "kompres",
+      "permission": "kompres:categories:manage",
+      "purpose": "kelola kategori lomba (nonaktifkan, jangan hapus)"
+    },
+    {
+      "path": "/api/media",
+      "area": "sistem",
+      "purpose": "unggah berkas ke T_Media, aturan di business_rules.files"
+    },
+    {
+      "path": "/api/health",
+      "area": "sistem",
+      "purpose": "SELECT 1"
+    },
+    {
+      "path": "/notifikasi",
+      "area": "pengurus",
+      "permission": "kompres:self:read",
+      "purpose": "kotak masuk notifikasi dengan lencana belum dibaca",
+      "tables": [
+        "T_Notifikasi"
+      ],
+      "phase": 1
+    },
+    {
+      "path": "/kompres/capaian",
+      "area": "kompres",
+      "permission": "kompres:capaian:manage",
+      "purpose": "katalog capaian dan poin sesuai SOP; perubahan tidak mengubah poin lama",
+      "tables": [
+        "M_Capaian_Lomba"
+      ],
+      "phase": 1
+    },
+    {
+      "path": "/kompres/notifikasi",
+      "area": "kompres",
+      "permission": "kompres:notify",
+      "purpose": "kirim pesan, lihat antrean, gagal, email bermasalah, penghitung harian",
+      "tables": [
+        "T_Notifikasi"
+      ],
+      "phase": 1
+    },
+    {
+      "path": "/psdm/penetapan-poin",
+      "area": "psdm",
+      "permission": "kompres:points:set",
+      "purpose": "daftar tahap berstatus menunggu_penetapan; PSDM mengisi poin dan alasan",
+      "tables": [
+        "T_Partisipasi_Tahap",
+        "T_Poin_Lomba"
+      ],
+      "phase": 2
+    }
+  ],
+  "server_actions": [
+    {
+      "name": "createParticipation",
+      "permission": "kompres:self:write",
+      "input": "wizard lengkap",
+      "steps": [
+        "validasi Zod",
+        "ambil periode aktif dan departemen snapshot",
+        "INSERT partisipasi + anggota + tahap pertama + berkas (satu transaksi)",
+        "audit CREATE_PARTICIPATION"
+      ],
+      "errors": [
+        "berkas wajib kurang",
+        "periode aktif tidak ada",
+        "anggota tim tidak aktif"
+      ]
+    },
+    {
+      "name": "addStage",
+      "permission": "kompres:self:write",
+      "rule": "pelapor atau anggota tim; tahap belum ada",
+      "audit": "ADD_STAGE"
+    },
+    {
+      "name": "resubmitStage",
+      "permission": "kompres:self:write",
+      "rule": "hanya tahap ditolak; status kembali menunggu",
+      "audit": "RESUBMIT_STAGE"
+    },
+    {
+      "name": "saveOpportunity",
+      "permission": "opportunities:create atau opportunities:update",
+      "side_effect": "isi kolom kategori teks dari master; set tanggal_publish saat pertama terbit"
+    },
+    {
+      "name": "deleteOpportunity",
+      "permission": "opportunities:delete",
+      "rule": "jika sudah dirujuk T_Partisipasi_Lomba, FK menjadi NULL; tampilkan peringatan"
+    },
+    {
+      "name": "saveCategory",
+      "permission": "kompres:categories:manage",
+      "audit": "SAVE_COMPETITION_CATEGORY"
+    },
+    {
+      "name": "saveInterest",
+      "permission": "kompres:self:write",
+      "audit": "SAVE_INTEREST",
+      "status": "v2"
+    },
+    {
+      "name": "verifyStage",
+      "permission": "kompres:verify",
+      "input": "idTahap, keputusan, id_capaian (saat setuju), catatan",
+      "rule": "bukan laporan yang melibatkan verifikator",
+      "steps": "business_rules.verification.transaction_on_approve / transaction_on_reject_or_revoke",
+      "audit": "VERIFY_STAGE atau REJECT_STAGE"
+    },
+    {
+      "name": "saveCapaian",
+      "permission": "kompres:capaian:manage",
+      "audit": "SAVE_POINT_CATALOG"
+    },
+    {
+      "name": "setCustomPoints",
+      "permission": "kompres:points:set",
+      "input": "idTahap, poin, alasan",
+      "rule": "hanya tahap berstatus menunggu_penetapan",
+      "audit": "SET_CUSTOM_POINTS"
+    },
+    {
+      "name": "composeNotification",
+      "permission": "kompres:notify",
+      "audit": "SEND_NOTIFICATION"
+    },
+    {
+      "name": "markNotificationRead",
+      "permission": "kompres:self:read",
+      "rule": "hanya miliknya"
+    },
+    {
+      "name": "markEmailProblem",
+      "permission": "kompres:notify",
+      "effect": "menandai alamat bermasalah (disimpan sebagai catatan, tidak mengubah M_Anggota.email)"
+    }
+  ],
+  "design_system": {
+    "direction": {
+      "brief": "Hitam dan kuning, nyaman di HP, tidak terlihat seperti desain buatan AI.",
+      "subject_vocabulary": "podium, medali, sertifikat, papan skor, pita juara",
+      "signature_element": "PodiumStepper: tiga anak tangga naik (Submit, Finalis, Pemenang) yang terisi kuning seiring tahap terverifikasi. Dipakai di beranda dan detail lomba. Inilah satu-satunya elemen yang dibuat mencolok; sisanya tenang dan disiplin.",
+      "theme": "gelap saja (v1). Dasar hitam sungguhan untuk layar OLED di HP.",
+      "why_not_defaults": "Kuning dipakai sebagai warna tindakan dan capaian, bukan dekorasi. Tidak ada gradient, tidak ada bayangan lembut seragam, tidak ada kartu identik berderet."
+    },
+    "tokens": {
+      "color": {
+        "bg": "#000000",
+        "surface_1": "#121212",
+        "surface_2": "#1C1C1C",
+        "surface_3": "#262626",
+        "border": "#333333",
+        "border_strong": "#4D4D4D",
+        "text": "#F2F2EE",
+        "text_muted": "#A8A8A0",
+        "accent": "#FFC400",
+        "accent_hover": "#FFD440",
+        "accent_press": "#E0AB00",
+        "accent_subtle": "#2B2300",
+        "on_accent": "#000000",
+        "success": "#4CC38A",
+        "danger": "#F0645C",
+        "medal_silver": "#C5C9D0",
+        "medal_bronze": "#C98B5B",
+        "note": "Samakan nilai accent dengan kuning yang sudah dipakai web sistem informasi jika ada. Status 'menunggu' memakai netral (text_muted), bukan kuning, supaya tidak tertukar dengan warna aksi."
+      },
+      "contrast_targets": "teks biasa >= 4.5:1, teks besar dan komponen >= 3:1, termasuk accent_subtle dan text_muted di atas surface_1 dan surface_2",
+      "typography": {
+        "display": {
+          "family": "Archivo",
+          "use": "judul halaman, angka besar, podium",
+          "weights": [
+            700,
+            800
+          ],
+          "width_axis": "112 untuk judul besar, 100 untuk lainnya",
+          "fallback": "system-ui, sans-serif"
+        },
+        "body": {
+          "family": "Atkinson Hyperlegible",
+          "use": "semua teks isi, formulir, tabel",
+          "weights": [
+            400,
+            700
+          ],
+          "fallback": "system-ui, sans-serif"
+        },
+        "numbers": "font-variant-numeric: tabular-nums untuk poin, peringkat, tanggal. Tidak memakai font monospace.",
+        "scale_px": {
+          "xs": 12,
+          "sm": 14,
+          "base": 16,
+          "lg": 18,
+          "xl": 22,
+          "2xl": 28,
+          "3xl": 36,
+          "4xl": 48
+        },
+        "line_height": {
+          "body": 1.5,
+          "heading": 1.2
+        },
+        "max_line_length": "65ch",
+        "rules": [
+          "input minimal 16px agar iOS tidak memperbesar halaman",
+          "judul memakai sentence case",
+          "tidak ada label ALL CAPS",
+          "tidak menonjolkan satu kata di dalam judul dengan warna atau miring"
+        ],
+        "note": "Verifikasi kedua font tersedia di next/font/google. Jika tidak, ganti dengan pasangan yang kontrasnya sama (display lebar-tebal + body keterbacaan tinggi) dan catat di spec ini."
+      },
+      "spacing_px": [
+        4,
+        8,
+        12,
+        16,
+        24,
+        32,
+        48,
+        64
+      ],
+      "radius_px": {
+        "control": 10,
+        "surface": 14,
+        "sheet": 20,
+        "chip": 999,
+        "note": "radius bertingkat sesuai peran, bukan satu nilai untuk semua"
+      },
+      "elevation": "tanpa bayangan. Kedalaman dari surface_1 sampai surface_3 dan border 1px. Bottom sheet dan dialog memakai surface_2 dengan border_strong.",
+      "focus": "ring 2px accent dengan jarak 2px hitam, selalu terlihat",
+      "motion": {
+        "duration_ms": {
+          "fast": 120,
+          "base": 200
+        },
+        "easing": "cubic-bezier(0.2, 0, 0, 1)",
+        "reduced_motion": "semua animasi dimatikan jika prefers-reduced-motion"
+      }
+    },
+    "layout": {
+      "mobile_first": true,
+      "viewports_tested": [
+        "360x740",
+        "390x844",
+        "1280x800"
+      ],
+      "mobile": {
+        "navigation": "bottom bar 4 item: Beranda, Peluang, Lomba saya, Poin; Profil dari avatar di header. Tombol Lapor lomba adalah aksi utama di Beranda dan Lomba saya, bukan item bar.",
+        "touch_target_min_px": 44,
+        "primary_action_min_height_px": 48,
+        "safe_area": "padding env(safe-area-inset-*) di header, bottom bar, dan bar aksi lengket",
+        "forms": "satu kolom; bar aksi lengket di bawah; pilih anggota dan kategori lewat bottom sheet (vaul)",
+        "uploads": "tombol Ambil foto dan Pilih berkas; accept='image/*,application/pdf'; progres per berkas; coba lagi jika gagal",
+        "lists": "baris berpembatas border, bukan grid kartu identik"
+      },
+      "desktop": {
+        "navigation": "sidebar kiri; area Kompres punya bagian sendiri",
+        "verification": "dua panel: data kiri, pratinjau bukti kanan",
+        "content_max_width_px": 1120
+      },
+      "wireframes": {
+        "beranda_mobile": [
+          "+--------------------------+",
+          "| Halo, Rifky      [avatar]|",
+          "| Periode 2026/2027        |",
+          "|                          |",
+          "|   [Podium stepper]       |",
+          "|   LKTIN Nasional UI      |",
+          "|   Finalis terverifikasi  |",
+          "|   [Laporkan hasil akhir] |",
+          "|                          |",
+          "| Poin 128    Peringkat 7  |",
+          "| ------------------------ |",
+          "| Segera tutup             |",
+          "| Lomba Debat ...  3 hari  |",
+          "| Essay ...        6 hari  |",
+          "|                          |",
+          "| [Beranda][Peluang][Lomba][Poin] |",
+          "+--------------------------+"
+        ],
+        "verifikasi_mobile": [
+          "+--------------------------+",
+          "| < Antrean     Finalis    |",
+          "| Ahmad F. - Ristek        |",
+          "| [ Data ][ Bukti ]        |",
+          "| ... isi tab ...          |",
+          "| Poin yang diberikan: 2 org x 15 |",
+          "| [Tolak]      [Setujui]   |",
+          "+--------------------------+"
+        ]
+      }
+    },
+    "components": [
+      {
+        "name": "AppShell",
+        "note": "bottom bar di HP, sidebar di desktop"
+      },
+      {
+        "name": "PodiumStepper",
+        "note": "komponen penanda; tiga anak tangga naik; terisi accent bila terverifikasi, outline bila menunggu, strip bila ditolak; setiap anak tangga memuat teks status, tidak hanya warna"
+      },
+      {
+        "name": "LombaRow",
+        "note": "baris daftar: judul, penyelenggara, tingkat, sisa waktu dalam teks ('3 hari lagi')"
+      },
+      {
+        "name": "StatusBadge",
+        "note": "ikon + teks: Menunggu, Terverifikasi, Ditolak. Tidak bergantung pada warna."
+      },
+      {
+        "name": "FileUploader",
+        "note": "kamera/galeri, kompres di browser, progres, pratinjau gambar, nama file untuk PDF"
+      },
+      {
+        "name": "MemberCombobox",
+        "note": "cari nama, PRN, atau NIM; bottom sheet di HP"
+      },
+      {
+        "name": "StepWizard",
+        "note": "indikator langkah teks ('Langkah 2 dari 5'), bar aksi lengket"
+      },
+      {
+        "name": "VerificationPanel",
+        "note": "data + bukti + keputusan"
+      },
+      {
+        "name": "PointsLedgerRow",
+        "note": "sumber (Kegiatan, PDH, Lomba), keterangan, poin bertanda +/-"
+      },
+      {
+        "name": "EmptyState",
+        "note": "satu kalimat arah tindakan + satu tombol"
+      },
+      {
+        "name": "Toast",
+        "note": "sonner; kata kerja sama dengan tombol yang memicunya"
+      }
+    ],
+    "anti_slop": {
+      "banned": [
+        "gradient pada latar, teks, atau tombol",
+        "glassmorphism, blur latar, blob dekoratif",
+        "bayangan lembut seragam di bawah setiap kartu",
+        "satu radius untuk semua elemen",
+        "grid tiga kartu identik berisi ikon + judul + deskripsi",
+        "emoji sebagai ikon atau hiasan di UI",
+        "label ALL CAPS berjarak lebar di atas judul",
+        "penomoran 01/02/03 pada konten yang bukan urutan sebenarnya",
+        "tanda panah '→' di akhir teks tombol atau tautan",
+        "teks meta yang digabung titik tengah ('A · B · C')",
+        "font monospace untuk label data kecil",
+        "animasi masuk fade-and-slide pada setiap seksi, hover-lift pada setiap kartu",
+        "teks isian seperti lorem ipsum, 'Welcome back', testimoni atau statistik palsu",
+        "penekanan satu kata di judul dengan warna atau miring",
+        "pill badge 'Baru' atau 'Beta' sebagai hiasan"
+      ],
+      "required": [
+        "setiap elemen visual punya alasan fungsi (struktur adalah informasi)",
+        "data nyata di semua pratinjau dan screenshot test, bukan data contoh generik",
+        "satu momen animasi terarah: anak tangga podium terisi berurutan saat beranda dimuat; sisanya hanya respons atas tindakan pengguna",
+        "kuning hanya untuk: tindakan utama, capaian terverifikasi, fokus, dan angka poin",
+        "slogan 'Go Get Gold' maksimal sekali (layar masuk)"
+      ],
+      "enforcement": {
+        "note": "Tidak ada satu library yang membuat desain otomatis tidak terlihat 'AI slop'. Yang efektif adalah token terkunci, lint yang menolak nilai di luar token, dan daftar larangan yang dibaca model.",
+        "tailwind": "tailwind.config / @theme hanya mendefinisikan token di atas; hapus palet bawaan (jangan sediakan slate, zinc, blue, dll.)",
+        "eslint": [
+          "no-restricted-syntax: larang literal hex/rgb/hsl di className dan style, serta nilai arbitrer Tailwind untuk warna (pola bg-[#...], text-[#...])",
+          "no-restricted-imports: larang import 'lucide-react' di luar src/components/icons",
+          "jsx-a11y/recommended aktif sebagai error"
+        ],
+        "css": "stylelint color-no-hex di semua CSS kecuali src/styles/tokens.css",
+        "format": "prettier-plugin-tailwindcss untuk urutan kelas yang konsisten",
+        "visual": "Playwright screenshot di 360, 390, dan 1280 px untuk halaman utama; peninjauan manusia terhadap perubahan screenshot",
+        "a11y": "@axe-core/playwright pada tiap halaman, gagal jika ada pelanggaran serius"
+      }
+    }
+  },
+  "copywriting": {
+    "voice": "bahasa Indonesia baku yang ringan, langsung, tanpa basa-basi. Sentence case. Kata kerja aktif.",
+    "terms": {
+      "partisipasi": "lomba yang diikuti",
+      "tahap": "tahap",
+      "verifikasi": "verifikasi",
+      "poin": "poin",
+      "periode": "periode"
+    },
+    "buttons": [
+      "Lapor lomba",
+      "Kirim laporan",
+      "Laporkan lolos finalis",
+      "Laporkan hasil akhir",
+      "Simpan perubahan",
+      "Kirim ulang",
+      "Setujui",
+      "Tolak dan beri catatan"
+    ],
+    "feedback": {
+      "after_send": "Laporan terkirim. Kompres akan memverifikasinya.",
+      "after_approve": "Disetujui. Poin sudah ditambahkan.",
+      "after_reject": "Ditolak. Pelapor bisa memperbaiki dan mengirim ulang."
+    },
+    "errors": {
+      "pattern": "sebut apa yang salah dan cara memperbaikinya, tanpa permintaan maaf",
+      "examples": [
+        "Berkas lebih dari 10 MB. Pilih berkas yang lebih kecil atau foto ulang dengan resolusi lebih rendah.",
+        "Sertifikat wajib diunggah untuk tahap pemenang.",
+        "Catatan penolakan minimal 10 karakter."
+      ]
+    },
+    "empty_states": {
+      "lomba_saya": "Belum ada lomba yang kamu laporkan. Laporkan lomba pertamamu.",
+      "antrean": "Tidak ada laporan yang menunggu verifikasi.",
+      "peluang": "Belum ada peluang yang dibuka."
+    },
+    "forbidden": [
+      "emoji di UI",
+      "'Selamat datang kembali'",
+      "seruan berlebihan"
+    ],
+    "email": {
+      "subject": "[Kompres] <inti pesan singkat>",
+      "body": "nama penerima, satu paragraf inti, satu tombol ke portal, tanpa lampiran",
+      "footer": "Jangan balas dengan kata sandi. Kompres tidak pernah meminta kata sandi lewat email."
+    }
+  },
+  "quality": {
+    "accessibility": [
+      "WCAG 2.2 AA",
+      "fokus keyboard selalu terlihat",
+      "status tidak hanya dibedakan oleh warna",
+      "semua kontrol punya label",
+      "prefers-reduced-motion dihormati"
+    ],
+    "performance": [
+      "target LCP < 2,5 detik di 4G pada HP kelas menengah",
+      "halaman terautentikasi dirender dinamis; data daftar dipaginasi (10 per halaman)",
+      "gambar bukti dimuat malas dan dikompres",
+      "font di-host sendiri dengan font-display: swap"
+    ],
+    "security": [
+      "cek izin di server untuk setiap aksi",
+      "validasi MIME dan magic bytes pada unggahan",
+      "SVG ditolak",
+      "cookie HttpOnly Secure SameSite=Lax",
+      "rate limit login dan unggah",
+      "Turnstile di login",
+      "teks pengguna di-escape; tidak ada HTML mentah",
+      "rahasia hanya di env, tidak pernah di repo",
+      "berkas privat hanya lewat route yang memeriksa hak akses",
+      "SMTP_PASS hanya di env",
+      "tidak ada informasi sensitif di isi email"
+    ],
+    "testing": {
+      "unit": [
+        "perhitungan poin per aturan",
+        "transaksi verifikasi: setujui, tolak, cabut",
+        "aturan verifikator tidak boleh memverifikasi laporannya sendiri",
+        "pemetaan ke T_Prestasi",
+        "setiap anggota tim berPRN mendapat poin penuh; non-PERISAI tidak",
+        "bonus Ketua Tim hanya sekali per lomba dan hanya untuk lomba tim",
+        "capaian LAINNYA_PSDM menghasilkan status menunggu_penetapan tanpa baris poin",
+        "pencabutan verifikasi menghapus poin dan prestasi",
+        "notifikasi ganda tidak terkirim (dedup_key)",
+        "pesan massal berhenti saat mendekati MAIL_DAILY_CAP"
+      ],
+      "e2e": [
+        "lapor individu sampai terverifikasi",
+        "lapor tim dengan anggota non-PERISAI",
+        "tolak lalu ajukan ulang",
+        "login dan penolakan akun nonaktif"
+      ],
+      "consistency": "uji bahwa total poin di web ini sama dengan total di leaderboard PSDM untuk anggota yang sama"
+    }
+  },
+  "roadmap": [
+    {
+      "phase": 0,
+      "name": "Fondasi",
+      "items": [
+        "monorepo + paket db, auth, permissions",
+        "perbarui daftar tabel terlindungi di db/guard.mjs",
+        "migrasi SQL kompres di database staging",
+        "role KOMPRES_ADMIN, KOMPRES_PENGURUS, KOMPRES_PSDM dan seed kategori serta katalog capaian",
+        "perubahan form peluang di web sistem informasi (8 butir)"
+      ]
+    },
+    {
+      "phase": 1,
+      "name": "Inti",
+      "items": [
+        "login",
+        "peluang (lihat + kelola, dua pintu)",
+        "wizard lapor",
+        "lomba saya",
+        "antrean dan keputusan verifikasi dengan pilihan capaian",
+        "poin dan prestasi otomatis",
+        "notifikasi email + kotak masuk portal"
+      ]
+    },
+    {
+      "phase": 2,
+      "name": "Integrasi dan monev",
+      "items": [
+        "perubahan Portal PSDM (4 titik poin) di balik flag",
+        "penetapan poin khusus oleh PSDM",
+        "monev, rekap, Rapor Merah, Treatment",
+        "PJ per departemen",
+        "mentor dan sesi pendampingan dengan PR"
+      ]
+    },
+    {
+      "phase": 3,
+      "name": "Pelengkap",
+      "items": [
+        "bantuan administrasi",
+        "bimtek, pendamping lomba, permohonan surat",
+        "peminatan",
+        "peringkat dan rekap",
+        "PWA",
+        "WhatsApp"
+      ]
+    }
+  ],
+  "open_decisions": [
+    {
+      "id": "poin_berjenjang",
+      "question": "Apakah poin tahap berjenjang menumpuk (mis. delegasi +30 lalu juara +50 pada lomba yang sama)?",
+      "default": "menumpuk: tiap tahap terverifikasi memberi poin dari capaian yang dipilih sendiri"
+    },
+    {
+      "id": "juara_harapan",
+      "question": "Apakah juara harapan dihitung 'juara' untuk poin SOP?",
+      "default": "tidak; verifikator memakai capaian LAINNYA_PSDM agar PSDM menetapkan"
+    },
+    {
+      "id": "bonus_ketua_tim_kapan",
+      "question": "Kapan bonus Ketua Tim +10 diberikan?",
+      "default": "sekali per lomba tim, saat tahap pertama yang terverifikasi"
+    },
+    {
+      "id": "rapor_merah_rumus",
+      "question": "Rumus Rapor Merah: realisasi di bawah target monev sebelumnya = belum capai target; nol lomba = nihil partisipasi? Apakah sanksi awal nihil partisipasi sama dengan -25 dan dikenakan dua kali bila gagal sampai H+14?",
+      "default": "ditunda sampai fase 2; modul hanya menyediakan data"
+    },
+    {
+      "id": "target_monev_pertama",
+      "question": "Target minimal pada monev pertama (belum ada target sebelumnya)?",
+      "default": "diisi Kompres per sesi"
+    },
+    {
+      "id": "anggaran_bantuan",
+      "question": "Apakah bantuan Rp100.000 satu kali per pengurus per siklus Monev, dan berapa batas total anggaran per siklus?",
+      "default": "satu kali per pengurus per siklus; tanpa batas total sampai diputuskan"
+    },
+    {
+      "id": "mentor_punya_akun",
+      "question": "Apakah mentor punya akun di portal atau Kompres mencatatkan keputusan mereka?",
+      "default": "Kompres mencatatkan"
+    },
+    {
+      "id": "nama_departemen",
+      "question": "SOP PSDM menulis 'Kompetisi dan Riset', SOP Kompres menulis 'Kompetisi dan Prestasi'. Nama mana yang dipakai di UI?",
+      "default": "Kompetisi dan Prestasi (mengikuti M_Departemen jika sudah ada)"
+    },
+    {
+      "id": "domain_portal",
+      "question": "Alamat portal (domain atau subdomain) untuk HTTPS dan Turnstile.",
+      "default": "belum diputuskan; gunakan subdomain milik organisasi"
+    },
+    {
+      "id": "tipe_kompetisi",
+      "question": "Form CMS memakai LOMBA/BEASISWA/SEMINAR/MAGANG, kolom T_Kompetisi.tipe berisi lomba/beasiswa/seminar/hibah. Bagaimana CMS memetakan MAGANG? Portal harus memakai pemetaan yang sama.",
+      "default": "tulis hanya lomba, beasiswa, seminar sampai kode CMS diperiksa"
+    },
+    {
+      "id": "media_restrict",
+      "question": "FK id_media RESTRICT membuat penghapusan media di Galeri CMS gagal jika dipakai sebagai bukti. CMS diubah untuk menampilkan pesan yang jelas?",
+      "default": "RESTRICT, dan CMS menampilkan 'media dipakai sebagai bukti lomba'"
+    },
+    {
+      "id": "period_delete",
+      "question": "id_periode memakai CASCADE seperti tabel CMS lain; menghapus periode menghapus poin lomba periode itu. Pakai RESTRICT?",
+      "default": "CASCADE agar konsisten; periode arsip tidak dihapus lewat prosedur kerja"
+    },
+    {
+      "id": "wa_notification",
+      "question": "T_WA_Broadcast dan T_WA_Pengingat terikat ke T_Kegiatan (id_kegiatan NOT NULL UNIQUE). WhatsApp untuk lomba butuh tabel baru atau kolom penghubung.",
+      "default": "ditunda ke fase 3"
+    },
+    {
+      "id": "psdm_total_function",
+      "question": "Apakah tim PSDM menyatukan perhitungan total poin ke satu fungsi sebelum menambah T_Poin_Lomba?",
+      "default": "ya, disarankan"
+    },
+    {
+      "id": "interest_form",
+      "question": "Bentuk form peminatan lomba.",
+      "default": "menunggu dari Kompres"
+    },
+    {
+      "id": "database_target",
+      "question": "Database teman bernama kompres-db-psdm; beberapa tabel konten kosong dan kunci T_Pengaturan berbeda dari yang dibaca web sistem informasi. Apakah ini database final?",
+      "default": "anggap salinan; konfirmasi sebelum migrasi ke produksi"
+    },
+    {
+      "id": "email_pantulan",
+      "question": "Siapa yang memeriksa kotak masuk pengirim untuk email pantulan, dan seberapa sering?",
+      "default": "satu petugas Kompres, mingguan"
+    }
+  ],
+  "decisions_made": [
+    {
+      "id": "poin_tim",
+      "date": "2026-12-14",
+      "decision": "Setiap anggota tim yang punya PRN mendapat poin penuh dari capaian yang dipilih verifikator. Anggota non-PERISAI tidak mendapat poin."
+    },
+    {
+      "id": "input_peluang_dua_pintu",
+      "decision": "Peluang lomba bisa diinput dari web sistem informasi (opsi A: form ditambah kategori, jenis peserta, tingkat) dan dari portal Kompres, ke tabel T_Kompetisi yang sama. Kolom baru boleh NULL."
+    },
+    {
+      "id": "notifikasi",
+      "decision": "Notifikasi lewat email (SMTP Gmail organisasi) dan kotak masuk di portal. WhatsApp menyusul sebagai kanal ketiga."
+    },
+    {
+      "id": "login",
+      "decision": "Login di semua web memakai ID PERISAI (PRN) atau email, ditambah kata sandi."
+    },
+    {
+      "id": "tingkat_istilah",
+      "decision": "Tingkat lomba mengikuti SOP dan data T_Kompetisi: Universitas, Regional, Nasional, Internasional ('Internal' di Google Form dipetakan ke Universitas)."
+    },
+    {
+      "id": "poin_sumber",
+      "decision": "Aturan poin mengikuti SOP PSDM 2026/2027 Lampiran I Tabel C dan D, disimpan sebagai katalog capaian."
+    }
+  ],
+  "changelog_v2": [
+    "Aturan poin diganti dari matriks tahap x tingkat x peringkat menjadi katalog capaian (M_Capaian_Lomba) sesuai SOP PSDM",
+    "T_Poin_Lomba mendukung bonus Ketua Tim dan penetapan poin khusus oleh PSDM",
+    "Istilah tingkat disamakan dengan SOP: Universitas",
+    "Kategori KTI dan Essay digabung; kategori utama ditandai",
+    "Ditambah T_Notifikasi, notifikasi email, dan kotak masuk portal",
+    "T_Kompetisi: jenis_peserta dan id_kategori boleh NULL",
+    "Ditambah kolom status dan mode pada T_Partisipasi_Lomba",
+    "Peran PSDM kecil di portal Kompres",
+    "Penyimpanan berkas memakai R2 bersama; bukti bersifat privat",
+    "Modul monev dan pendampingan didaftar sebagai tabel fase 2 dan 3 (kolom dirancang saat fase dimulai)"
+  ],
+  "notifications": {
+    "channels": [
+      "email",
+      "portal"
+    ],
+    "future": [
+      "whatsapp"
+    ],
+    "principle": "Email adalah pemberitahu; catatan resmi tetap di portal. Setiap notifikasi juga tampil di kotak masuk portal dengan lencana belum dibaca.",
+    "recipients": {
+      "source": "M_Anggota.email untuk anggota berstatus 'aktif' dengan format email valid",
+      "external": "mentor alumni dan rekan non-PERISAI memakai email_tujuan dengan id_perisai NULL",
+      "chooser": "Kompres memilih penerima: peserta lomba, tim, departemen, daftar manual, tambahan alamat luar; ada pratinjau jumlah dan penanda email bermasalah sebelum kirim"
+    },
+    "events": [
+      {
+        "event": "laporan terkirim",
+        "to": "pelapor dan tim",
+        "phase": 1
+      },
+      {
+        "event": "tahap disetujui (dengan poin per orang)",
+        "to": "semua anggota tim",
+        "phase": 1
+      },
+      {
+        "event": "tahap ditolak (dengan alasan dan tautan perbaikan)",
+        "to": "pelapor dan tim",
+        "phase": 1
+      },
+      {
+        "event": "pesan bebas dari Kompres",
+        "to": "penerima pilihan",
+        "phase": 1
+      },
+      {
+        "event": "permintaan mentor atau bimtek diterima",
+        "to": "pengaju",
+        "phase": 2
+      },
+      {
+        "event": "mentor atau pendamping ditugaskan",
+        "to": "pengaju dan mentor",
+        "phase": 2
+      },
+      {
+        "event": "jadwal pertemuan dibuat atau diubah",
+        "to": "peserta dan mentor",
+        "phase": 2
+      },
+      {
+        "event": "ringkasan pertemuan dan PR",
+        "to": "peserta",
+        "phase": 2
+      },
+      {
+        "event": "pengingat tenggat PR, submit, monev",
+        "to": "yang bersangkutan, digabung dalam satu email ringkasan harian",
+        "phase": 2
+      },
+      {
+        "event": "sesi monev dibuka atau akan ditutup",
+        "to": "pengurus yang belum mengisi",
+        "phase": 2
+      },
+      {
+        "event": "Rapor Merah dan Treatment dimulai",
+        "to": "pengurus terkait",
+        "phase": 2
+      },
+      {
+        "event": "keputusan bantuan administrasi",
+        "to": "pengaju",
+        "phase": 3
+      }
+    ],
+    "never_in_email": [
+      "isi catatan sensitif monev",
+      "kata sandi atau tautan login ajaib",
+      "berkas lampiran (cukup tautan ke portal)"
+    ],
+    "delivery": {
+      "pattern": "outbox: baris T_Notifikasi dibuat di transaksi yang sama dengan kejadiannya; pekerja latar mengirim dengan percobaan ulang (maks 3, jeda bertahap)",
+      "rate": "beberapa email per menit, tidak sekaligus",
+      "priority": "tanda terima dan hasil verifikasi (prioritas 1-2) didahulukan; pengingat dan pesan massal (prioritas 5+) memakai sisa jatah",
+      "daily_cap": "MAIL_DAILY_CAP (400); mendekati batas, pesan massal ditahan dan hanya notifikasi penting yang dikirim",
+      "quiet_hours": "tidak mengirim pengingat antara 21.00 dan 07.00 WITA; ringkasan harian sekitar 08.00 WITA",
+      "dedup": "dedup_key unik per kejadian dan penerima",
+      "subject_prefix": "[Kompres]"
+    },
+    "health": {
+      "dashboard": [
+        "terkirim hari ini terhadap batas aman",
+        "daftar gagal",
+        "daftar email bermasalah"
+      ],
+      "bounce_note": "Pantulan yang datang belakangan tidak terlihat portal. Seorang petugas Kompres memeriksa kotak masuk pengirim berkala dan menandai alamat bermasalah di portal.",
+      "launch_check": "kirim satu email uji ke semua pengurus aktif sebelum peluncuran"
+    }
+  },
+  "pages_planned_phase_2_3": [
+    {
+      "path": "/monev",
+      "purpose": "pengurus mengisi monev (data lomba terisi otomatis)",
+      "phase": 2
+    },
+    {
+      "path": "/kompres/monev",
+      "purpose": "kelola sesi, rekap, siapa belum mengisi",
+      "phase": 2
+    },
+    {
+      "path": "/kompres/monev/rapor-merah",
+      "purpose": "daftar Rapor Merah dan Treatment H+14",
+      "phase": 2
+    },
+    {
+      "path": "/kompres/pj-departemen",
+      "purpose": "penugasan PJ Kompres per departemen dan Trisula (One Team-One Departement)",
+      "phase": 2
+    },
+    {
+      "path": "/mentoring",
+      "purpose": "permintaan mentor, sesi, PR",
+      "phase": 2
+    },
+    {
+      "path": "/kompres/mentoring",
+      "purpose": "kelola mentor, penugasan, sesi, ringkasan dan PR",
+      "phase": 2
+    },
+    {
+      "path": "/bantuan",
+      "purpose": "pengajuan bantuan administrasi",
+      "phase": 3
+    },
+    {
+      "path": "/kompres/bantuan",
+      "purpose": "keputusan, setoran 10%",
+      "phase": 3
+    },
+    {
+      "path": "/bimtek",
+      "purpose": "permintaan bimtek setelah finalis terverifikasi",
+      "phase": 3
+    }
+  ]
+}

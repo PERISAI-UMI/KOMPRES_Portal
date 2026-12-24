@@ -1,0 +1,12 @@
+# ==============================================================================
+# Jadwal Cron Pekerja Email Notifikasi — Portal Perisai Kompres
+# ==============================================================================
+# Menjalankan /api/cron/notifikasi setiap 5 menit untuk mengirim antrean
+# T_Notifikasi lewat SMTP Gmail dengan batas harian MAIL_DAILY_CAP dan
+# aturan jam tenang (21.00 - 07.00 WITA untuk pengingat).
+#
+# Pasang di server Linux dengan: crontab -e
+# Ganti <APP_DOMAIN> dan <CRON_SECRET> sesuai nilai di file .env produksi.
+# ==============================================================================
+
+*/5 * * * * curl -fsS -X POST "https://<APP_DOMAIN>/api/cron/notifikasi" -H "Authorization: Bearer <CRON_SECRET>" --max-time 30 > /dev/null 2>&1

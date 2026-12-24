@@ -1,0 +1,98 @@
+/*
+ * SATU-SATUNYA tempat nilai warna, font, dan radius didefinisikan.
+ * Sumber: docs/perisai-kompres-web-spec.json → design_system.tokens
+ * Palet bawaan Tailwind dihapus agar model tidak bisa memakai blue-500, slate-800, dll.
+ *
+ * Catatan: mode terang (:root[data-theme='light']) adalah perluasan atas permintaan pengguna
+ * dari spesifikasi v1 awal (yang hanya gelap). Semua kontras dihitung memenuhi WCAG AA.
+ */
+@theme {
+  --color-*: initial;
+
+  --color-bg: #000000;
+  --color-surface-1: #121212;
+  --color-surface-2: #1c1c1c;
+  --color-surface-3: #262626;
+  --color-border: #333333;
+  --color-border-strong: #4d4d4d;
+  --color-text: #f2f2ee;
+  --color-muted: #a8a8a0;
+
+  --color-accent: #ffc400;
+  --color-accent-hover: #ffd440;
+  --color-accent-press: #e0ab00;
+  --color-accent-subtle: #2b2300;
+  --color-accent-text: #ffc400;
+  --color-accent-border: #ffc400;
+  --color-on-accent: #000000;
+
+  --color-success: #4cc38a;
+  --color-danger: #f0645c;
+  --color-medal-silver: #c5c9d0;
+  --color-medal-bronze: #c98b5b;
+
+  --font-display: var(--font-archivo), system-ui, sans-serif;
+  --font-body: var(--font-atkinson), system-ui, sans-serif;
+
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 38px;
+
+  --radius-*: initial;
+  --radius-control: 10px;
+  --radius-surface: 14px;
+  --radius-sheet: 20px;
+  --radius-chip: 999px;
+
+  --shadow-*: initial;
+
+  --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root {
+  color-scheme: dark;
+  --heading-tracking: -0.012em;
+  --heading-weight: 800;
+  --body-line-height: 1.5;
+  --font-smoothing-webkit: antialiased;
+  --font-smoothing-moz: grayscale;
+}
+
+/* Mode terang: kertas editorial hangat + tinta obsidian + emas gelap kontras tinggi (>= 5.1:1) */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-bg: #f6f5f0;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #efede6;
+  --color-surface-3: #e4e1d7;
+  --color-border: #dcd8cc;
+  --color-border-strong: #b5afa0;
+  --color-text: #171612;
+  --color-muted: #5c5a52;
+
+  --color-accent: #f2b705;
+  --color-accent-hover: #dfa600;
+  --color-accent-press: #c89400;
+  --color-accent-subtle: #fff4cc;
+  --color-accent-text: #785200;
+  --color-accent-border: #b88400;
+  --color-on-accent: #14120a;
+
+  --color-success: #157a4b;
+  --color-danger: #c5302b;
+  --color-medal-silver: #6e7480;
+  --color-medal-bronze: #9a5d2e;
+
+  /* Penyesuaian optik tipografi untuk tinta gelap di atas kertas terang */
+  --heading-tracking: -0.022em;
+  --heading-weight: 700;
+  --body-line-height: 1.55;
+  --font-smoothing-webkit: auto;
+  --font-smoothing-moz: auto;
+}

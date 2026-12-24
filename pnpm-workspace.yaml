@@ -1,0 +1,13 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+autoInstallPeers: true
+strictPeerDependencies: false
+allowBuilds:
+  '@prisma/engines': true
+  dotenv: false
+  esbuild: true
+  prisma: true
+  skills: false
+minimumReleaseAgeExclude:
+  - nodemailer@10.6.7

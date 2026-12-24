@@ -1,0 +1,602 @@
+erDiagram
+    %% =========================================================
+    %% ERD LENGKAP, spesifikasi v2.0.0 (2026-12-14)
+    %% 34 tabel yang sudah ada (Sistem Informasi + PSDM, satu database)
+    %% + 9 tabel BARU Kompres  + kolom baru di T_Kompetisi dan T_Prestasi
+    %% created_at / updated_at tidak digambar. Jika satu tabel punya beberapa FK
+    %% ke M_Anggota (penulis, editor, pencatat), garisnya digabung jadi satu.
+    %% =========================================================
+
+    %% ===== AKADEMIK & KEANGGOTAAN =====
+    M_Fakultas ||--o{ M_Jurusan : "memiliki"
+    M_Jurusan |o--o{ M_Anggota : "asal prodi"
+    M_Anggota |o--o{ M_Anggota : "status diperbarui oleh"
+
+    %% ===== AKUN, ROLE, SESI, AUDIT =====
+    M_Anggota ||--o| M_Akun : "memiliki akun"
+    M_Role ||--o{ M_Akun : "role utama"
+    M_Akun ||--o{ T_Akun_Role : "memegang"
+    M_Role ||--o{ T_Akun_Role : "diberikan ke"
+    M_Anggota |o--o{ T_Akun_Role : "ditetapkan oleh"
+    M_Akun ||--o{ T_Sesi : "sesi"
+    M_Akun |o--o{ T_Audit_Log : "aktor"
+
+    %% ===== KEPENGURUSAN =====
+    M_Departemen |o--o{ M_Jabatan : "jabatan khusus dept"
+    M_Periode ||--o{ T_Kepengurusan : "periode"
+    M_Anggota ||--o{ T_Kepengurusan : "menjabat"
+    M_Jabatan ||--o{ T_Kepengurusan : "posisi"
+    M_Departemen |o--o{ T_Kepengurusan : "penempatan"
+    M_Periode ||--o{ T_PJ_Departemen : "periode"
+    M_Anggota ||--o{ T_PJ_Departemen : "sebagai PJ izin"
+    M_Departemen ||--o{ T_PJ_Departemen : "departemen"
+
+    %% ===== PSDM: KEGIATAN, ABSENSI, IZIN =====
+    M_Periode ||--o{ T_Kegiatan : "periode"
+    M_Kategori_Kegiatan ||--o{ T_Kegiatan : "kategori"
+    M_Anggota |o--o{ M_Kategori_Kegiatan : "dibuat / diperbarui oleh"
+    M_Anggota ||--o{ T_Kegiatan : "dibuat oleh"
+    T_Kegiatan ||--o{ T_Absensi : "kehadiran"
+    M_Anggota ||--o{ T_Absensi : "diabsen / pencatat"
+    T_Kegiatan ||--o{ T_Izin_Kegiatan : "izin"
+    M_Anggota ||--o{ T_Izin_Kegiatan : "pengaju / peninjau"
+
+    %% ===== PSDM: PDH =====
+    M_Periode ||--o| M_Konfigurasi_PDH : "konfigurasi"
+    M_Anggota |o--o{ M_Konfigurasi_PDH : "diperbarui oleh"
+    M_Periode ||--o{ T_Sesi_PDH : "sesi"
+    M_Anggota |o--o{ T_Sesi_PDH : "dibuat / dikunci oleh"
+    T_Sesi_PDH ||--o{ T_Catatan_PDH : "catatan"
+    M_Anggota ||--o{ T_Catatan_PDH : "dinilai / pencatat"
+
+    %% ===== PSDM: WHATSAPP =====
+    T_Kegiatan ||--o| T_WA_Broadcast : "broadcast"
+    M_Anggota ||--o{ T_WA_Broadcast : "dibuat oleh"
+    T_WA_Broadcast ||--o{ T_WA_Broadcast_Penerima : "target"
+    M_Anggota ||--o{ T_WA_Broadcast_Penerima : "penerima / pengirim"
+    T_Kegiatan ||--o| T_WA_Pengingat : "auto reminder"
+    T_WA_Pengingat ||--o{ T_WA_Pengingat_Penerima : "target"
+    M_Anggota ||--o{ T_WA_Pengingat_Penerima : "penerima"
+
+    %% ===== CMS: KONTEN =====
+    M_Departemen ||--o{ T_Proker : "program kerja"
+    M_Periode ||--o{ T_Proker : "periode"
+    M_Anggota |o--o{ T_Proker : "PJ / editor"
+    M_Departemen |o--o{ T_Berita : "terkait"
+    M_Anggota |o--o{ T_Berita : "penulis / editor"
+    M_Departemen |o--o{ T_Kompetisi : "pengelola"
+    M_Anggota |o--o{ T_Kompetisi : "penulis / editor"
+    M_Anggota ||--o{ T_Prestasi : "peraih utama"
+    T_Prestasi ||--o{ T_Prestasi_Anggota : "tim"
+    M_Anggota |o--o{ T_Prestasi_Anggota : "anggota terdaftar"
+
+    %% ===== KEUANGAN, PESAN, PENGATURAN, MEDIA =====
+    M_Periode ||--o{ T_Keuangan : "kas periode"
+    M_Anggota |o--o{ T_Keuangan : "pencatat"
+    M_Anggota |o--o{ T_Pesan_Masuk : "dibalas oleh"
+    M_Anggota |o--o{ T_Pengaturan : "diperbarui oleh"
+    M_Anggota |o--o{ T_Media : "pengunggah"
+
+    %% ===== BARU: KOMPETISI & PRESTASI =====
+    M_Kategori_Lomba |o--o{ T_Kompetisi : "kategori"
+    M_Kategori_Lomba |o--o{ T_Partisipasi_Lomba : "kategori"
+    M_Kategori_Lomba |o--o{ T_Peminatan_Lomba : "diminati"
+    M_Anggota ||--o{ T_Peminatan_Lomba : "minat"
+    M_Periode ||--o{ T_Peminatan_Lomba : "periode"
+
+    T_Kompetisi |o--o{ T_Partisipasi_Lomba : "diikuti"
+    M_Anggota |o--o{ T_Partisipasi_Lomba : "pelapor"
+    M_Periode ||--o{ T_Partisipasi_Lomba : "snapshot periode"
+    M_Departemen |o--o{ T_Partisipasi_Lomba : "snapshot dept"
+
+    T_Partisipasi_Lomba ||--o{ T_Partisipasi_Anggota : "tim"
+    M_Anggota |o--o{ T_Partisipasi_Anggota : "anggota berPRN"
+
+    T_Partisipasi_Lomba ||--o{ T_Partisipasi_Tahap : "tahap"
+    M_Capaian_Lomba |o--o{ T_Partisipasi_Tahap : "capaian dipilih"
+    M_Anggota |o--o{ T_Partisipasi_Tahap : "dilaporkan / diverifikasi oleh"
+    T_Partisipasi_Tahap ||--o{ T_Partisipasi_Berkas : "bukti"
+    T_Media ||--o{ T_Partisipasi_Berkas : "file"
+
+    T_Partisipasi_Lomba |o--o| T_Prestasi : "jadi prestasi"
+
+    M_Anggota |o--o{ M_Capaian_Lomba : "diperbarui oleh"
+    M_Capaian_Lomba |o--o{ T_Poin_Lomba : "dasar poin"
+    T_Partisipasi_Tahap ||--o{ T_Poin_Lomba : "sumber"
+    T_Partisipasi_Lomba ||--o{ T_Poin_Lomba : "lomba"
+    M_Anggota ||--o{ T_Poin_Lomba : "penerima"
+    M_Periode ||--o{ T_Poin_Lomba : "periode"
+
+    M_Anggota |o--o{ T_Notifikasi : "penerima / pembuat"
+
+    %% =========================================================
+    %% ENTITAS LAMA (TIDAK BERUBAH)
+    %% =========================================================
+    M_Fakultas {
+        int id_fakultas PK
+        text nama_fakultas UK
+        text kode_fakultas UK
+    }
+    M_Jurusan {
+        int id_jurusan PK
+        int id_fakultas FK
+        text nama_jurusan
+        text jenjang
+    }
+    M_Departemen {
+        int id_departemen PK
+        text nama_departemen UK
+        text singkatan UK
+        text slug UK
+        text tupoksi_utama
+        text deskripsi_singkat
+        text visi
+        text misi
+        text foto_grup
+        int urutan
+        int is_active
+    }
+    M_Jabatan {
+        int id_jabatan PK
+        int id_departemen FK
+        text nama_jabatan
+        int level_hirarki
+        int urutan
+    }
+    M_Periode {
+        int id_periode PK
+        text nama_periode UK
+        int tahun_mulai
+        int tahun_selesai
+        int is_active
+        text tema_kepengurusan
+        text visi
+        text misi
+    }
+    M_Pembina {
+        int id_pembina PK
+        text nama
+        text gelar
+        text jabatan
+        text kategori
+        text foto_url
+        text linkedin
+        int urutan
+        int is_active
+    }
+    M_Anggota {
+        text id_perisai PK
+        text nama_lengkap
+        text nim UK
+        int id_jurusan FK
+        int angkatan
+        int gen
+        text tempat_lahir
+        text tanggal_lahir
+        text jenis_kelamin
+        text email UK
+        text no_wa
+        text alamat
+        text linkedin
+        text instagram
+        text hobi
+        text quotes
+        text foto_url
+        text status
+        int deleted_at
+        text catatan_status
+        text status_diperbarui_oleh FK
+        int status_diperbarui_pada
+    }
+    M_Role {
+        int id_role PK
+        text nama_role UK
+        text label
+        text deskripsi
+        text permissions
+        int is_system
+        text modul "cms, psdm, kompres"
+    }
+    M_Akun {
+        int id_akun PK
+        text id_perisai FK
+        int id_role FK
+        text password_hash
+        int is_active
+        int last_login
+    }
+    T_Akun_Role {
+        int id_akun PK
+        int id_role PK
+        text ditetapkan_oleh FK
+    }
+    T_Sesi {
+        text id_sesi PK
+        int id_akun FK
+        text token UK
+        text ip_address
+        text user_agent
+        text payload
+        int expires_at
+        text app_scope "cms, psdm, kompres"
+    }
+    T_Audit_Log {
+        int id_log PK
+        int id_akun FK
+        text aksi
+        text entitas
+        text id_entitas
+        text data_lama
+        text data_baru
+        text ip_address
+        text user_agent
+    }
+    T_Kepengurusan {
+        int id_kepengurusan PK
+        int id_periode FK
+        text id_perisai FK
+        int id_jabatan FK
+        int id_departemen FK
+        text tier
+        text status
+        int urutan
+    }
+    T_PJ_Departemen {
+        int id_periode PK
+        text id_perisai PK
+        int id_departemen PK
+    }
+    M_Kategori_Kegiatan {
+        text id_kategori PK
+        text nama_kategori UK
+        text deskripsi
+        int poin_hadir
+        int poin_izin
+        int poin_sakit
+        int poin_alpha
+        int poin_telat
+        text dibuat_oleh FK
+        text diperbarui_oleh FK
+    }
+    T_Kegiatan {
+        text id_kegiatan PK
+        int id_periode FK
+        text id_kategori FK
+        text nama_kegiatan
+        text deskripsi
+        text mode
+        text lokasi
+        text link_meeting
+        int waktu_mulai
+        int waktu_selesai
+        int is_published
+        int is_locked
+        text dibuat_oleh FK
+        int auto_reminder
+    }
+    T_Absensi {
+        text id_absensi PK
+        text id_kegiatan FK
+        text id_perisai FK
+        text status
+        int poin_didapat
+        text dicatat_oleh FK
+        int dicatat_pada
+    }
+    T_Izin_Kegiatan {
+        text id_izin PK
+        text id_kegiatan FK
+        text id_perisai FK
+        text jenis_izin
+        text alasan
+        text bukti_url
+        text status
+        text ditinjau_oleh FK
+        int ditinjau_pada
+    }
+    M_Konfigurasi_PDH {
+        int id_periode PK
+        int is_enabled
+        int hari_pdh
+        int poin_pakai
+        int poin_izin
+        int poin_ditolak
+        int poin_tidak_pakai
+        text diperbarui_oleh FK
+    }
+    T_Sesi_PDH {
+        text id_sesi_pdh PK
+        int id_periode FK
+        text tanggal_sesi UK
+        text judul
+        int is_skipped
+        text alasan_skip
+        int is_locked
+        text dikunci_oleh FK
+        int dikunci_pada
+        text dibuat_oleh FK
+    }
+    T_Catatan_PDH {
+        text id_catatan_pdh PK
+        text id_sesi_pdh FK
+        text id_perisai FK
+        text status
+        text catatan
+        int poin_didapat
+        text dicatat_oleh FK
+        int dicatat_pada
+    }
+    T_WA_Broadcast {
+        text id_broadcast PK
+        text id_kegiatan FK
+        text template_pesan
+        text dibuat_oleh FK
+    }
+    T_WA_Broadcast_Penerima {
+        text id_penerima PK
+        text id_broadcast FK
+        text id_perisai FK
+        text pesan_terkirim
+        text no_wa_tujuan
+        text status
+        text pesan_error
+        int dikirim_pada
+        text dikirim_oleh FK
+    }
+    T_WA_Pengingat {
+        text id_pengingat PK
+        text id_kegiatan FK
+        text status
+        text stb_job_id
+        int dimulai_pada
+        int selesai_pada
+        int percobaan_terakhir
+        text error_terakhir
+    }
+    T_WA_Pengingat_Penerima {
+        text id_penerima PK
+        text id_pengingat FK
+        text id_perisai FK
+        text no_wa_tujuan
+        text pesan_terkirim
+        text status
+        text pesan_error
+        int dikirim_pada
+    }
+    T_Proker {
+        int id_proker PK
+        int id_departemen FK
+        int id_periode FK
+        text nama_proker
+        text slug UK
+        text deskripsi
+        text target_pelaksanaan
+        text indikator_keberhasilan
+        text penanggung_jawab_id FK
+        text foto_cover
+        text foto_dokumentasi
+        text status
+        int urutan
+        text diperbarui_oleh FK
+    }
+    T_Berita {
+        int id_berita PK
+        int id_departemen FK
+        text judul
+        text slug UK
+        text kategori
+        text ringkasan
+        text konten
+        text foto_cover
+        text foto_dokumentasi
+        text penulis_id FK
+        text status
+        int tanggal_publish
+        int is_featured
+        int views
+        text diperbarui_oleh FK
+    }
+    T_Prestasi_Anggota {
+        int id_prestasi_anggota PK
+        int id_prestasi FK
+        text id_perisai FK
+        text nama_anggota
+        text peran
+    }
+    T_Keuangan {
+        int id_transaksi PK
+        int id_periode FK
+        text jenis_transaksi
+        text kategori
+        real nominal
+        text keterangan
+        text tanggal_transaksi
+        text bukti_nota
+        text dicatat_oleh FK
+    }
+    T_Pesan_Masuk {
+        int id_pesan PK
+        text nama_pengirim
+        text email
+        text no_wa
+        text instansi
+        text tujuan
+        text subjek
+        text isi_pesan
+        int is_read
+        int dibalas_pada
+        text dibalas_oleh FK
+        text ip_address
+    }
+    T_Pengaturan {
+        text kunci PK
+        text nilai
+        text tipe
+        text kategori
+        int is_secret
+        text diperbarui_oleh FK
+    }
+    T_Media {
+        text id_media PK
+        text nama_berkas
+        text kunci_penyimpanan UK
+        text url
+        text tipe_mime
+        int ukuran_byte
+        int lebar
+        int tinggi
+        text alt_text
+        text diunggah_oleh FK
+    }
+
+    %% =========================================================
+    %% ENTITAS LAMA + KOLOM BARU (ditandai "BARU")
+    %% =========================================================
+    T_Kompetisi {
+        int id_kompetisi PK
+        int id_departemen FK
+        text tipe
+        text nama_kompetisi
+        text slug UK
+        text kategori
+        text tingkat
+        text penyelenggara
+        text deskripsi
+        int deadline_pendaftaran
+        text tanggal_pelaksanaan
+        text link_pendaftaran
+        text link_panduan
+        text link_poster
+        text status
+        int tanggal_publish
+        int views
+        text penulis_id FK
+        text diperbarui_oleh FK
+        int id_kategori FK "BARU, boleh NULL"
+        text jenis_peserta "BARU, boleh NULL"
+    }
+    T_Prestasi {
+        int id_prestasi PK
+        text id_perisai FK
+        text nama_kompetisi
+        text judul_karya
+        text kategori
+        text tingkat
+        text peringkat
+        int tahun
+        text penyelenggara
+        text foto_dokumentasi
+        text link_sertifikat
+        int id_partisipasi FK "BARU, unik, boleh NULL"
+    }
+
+    %% =========================================================
+    %% ENTITAS BARU KOMPRES (9 tabel)
+    %% =========================================================
+    M_Kategori_Lomba {
+        int id_kategori PK
+        text nama_kategori UK
+        int is_utama "lima bidang utama"
+        int urutan
+        int is_active
+    }
+    M_Capaian_Lomba {
+        int id_capaian PK
+        text kode UK
+        text nama
+        text tahap "submit, finalis, pemenang"
+        int poin "NULL = ditetapkan PSDM"
+        text sop_ref
+        int is_v1
+        int hanya_kategori_utama
+        int urutan
+        int is_active
+        text diperbarui_oleh FK
+    }
+    T_Peminatan_Lomba {
+        int id_peminatan PK
+        text id_perisai FK
+        int id_periode FK
+        int id_kategori FK
+        text kategori_lain
+    }
+    T_Partisipasi_Lomba {
+        int id_partisipasi PK
+        int id_kompetisi FK
+        int id_periode FK
+        text id_pelapor FK
+        int id_departemen FK
+        text jenis_peserta "individu, tim"
+        text jenis_kegiatan "lomba, beasiswa, pendanaan"
+        text judul_kompetisi
+        int id_kategori FK
+        text kategori_lain
+        text tingkat "Universitas, Regional, Nasional, Internasional"
+        text penyelenggara
+        text judul_karya
+        text tahap_tertinggi
+        text status_partisipasi "berjalan, selesai, mundur"
+        text alasan_mundur
+        text mode_pelaksanaan "luring, daring"
+        int luar_kota
+    }
+    T_Partisipasi_Anggota {
+        int id_partisipasi_anggota PK
+        int id_partisipasi FK
+        text id_perisai FK "NULL = non-PERISAI"
+        text nama_anggota
+        text peran "Ketua Tim, Anggota"
+    }
+    T_Partisipasi_Tahap {
+        int id_tahap PK
+        int id_partisipasi FK
+        text tahap "submit, finalis, pemenang"
+        text tanggal
+        text kode_peringkat
+        text label_peringkat
+        text status_verifikasi "menunggu, terverifikasi, ditolak"
+        text catatan_verifikasi
+        int id_capaian FK
+        text status_poin "belum, diberikan, menunggu_penetapan, tidak_ada"
+        text dilaporkan_oleh FK
+        text diverifikasi_oleh FK
+        int diverifikasi_pada
+    }
+    T_Partisipasi_Berkas {
+        int id_berkas PK
+        int id_tahap FK
+        text id_media FK
+        text jenis_berkas "pamflet, bukti_submit, bukti_finalis, sertifikat, karya, dokumentasi"
+        int urutan
+    }
+    T_Poin_Lomba {
+        int id_poin PK
+        text id_perisai FK
+        int id_periode FK
+        int id_partisipasi FK
+        int id_tahap FK
+        int id_capaian FK
+        text jenis_poin "capaian, bonus_ketua_tim, penetapan_psdm"
+        int poin_didapat
+        text keterangan
+        text dicatat_oleh FK
+    }
+    T_Notifikasi {
+        int id_notifikasi PK
+        text id_perisai FK "NULL = penerima luar"
+        text email_tujuan
+        text kanal "email, portal"
+        text jenis
+        text judul
+        text isi
+        text tautan
+        int prioritas
+        text status "antre, terkirim, gagal, dibatalkan"
+        int percobaan
+        text pesan_error
+        int jadwal_kirim
+        int dikirim_pada
+        int dibaca_pada
+        text dedup_key
+        text dibuat_oleh FK
+    }

@@ -1,0 +1,170 @@
+@import 'tailwindcss';
+@import '../styles/tokens.css';
+
+html {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: var(--body-line-height);
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: var(--font-smoothing-webkit);
+  -moz-osx-font-smoothing: var(--font-smoothing-moz);
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  transition:
+    background-color 180ms var(--ease-out-soft),
+    color 180ms var(--ease-out-soft);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
+  line-height: 1.2;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-border);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* Scrollbar gelap halus memakai token agar konsisten di desktop & mobile */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) var(--color-bg);
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--color-bg);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: var(--radius-chip);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-strong);
+}
+
+@keyframes podium-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dropdown-reveal {
+  from {
+    opacity: 0;
+    transform: scaleY(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes chart-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes chart-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes nav-progress-slide {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+
+  55% {
+    transform: translateX(35%) scaleX(0.55);
+  }
+
+  100% {
+    transform: translateX(100%) scaleX(0.25);
+  }
+}
+
+.podium-step-animated {
+  animation: podium-rise 200ms var(--ease-out-soft) both;
+}
+
+.podium-step-1 {
+  animation-delay: 0ms;
+}
+
+.podium-step-2 {
+  animation-delay: 90ms;
+}
+
+.podium-step-3 {
+  animation-delay: 180ms;
+}
+
+.dropdown-reveal {
+  animation: dropdown-reveal 120ms var(--ease-out-soft) both;
+}
+
+.chart-bar-y {
+  transform-origin: bottom;
+  animation: chart-grow-y 220ms var(--ease-out-soft) both;
+}
+
+.chart-bar-x {
+  transform-origin: left;
+  animation: chart-grow-x 220ms var(--ease-out-soft) both;
+}
+
+.nav-progress-bar {
+  transform-origin: left;
+  animation: nav-progress-slide 1100ms var(--ease-out-soft) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
