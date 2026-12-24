@@ -17,12 +17,12 @@ describe('@perisai/auth', () => {
     expect(wrong).toEqual({ valid: false, needsRehash: false });
   });
 
-  it('mendukung format legacy <saltHex>:<keyHex> dan menandai needsRehash', async () => {
+  it('mendukung format legacy <saltHex>:<keyHex> tanpa rehash agar kompatibel PSDM/CMS', async () => {
     const modern = await hashPassword('KataSandiLama');
     const legacy = modern.replace('pbkdf2$10000$sha256$', '');
 
     const res = await verifyPassword('KataSandiLama', legacy);
-    expect(res).toEqual({ valid: true, needsRehash: true });
+    expect(res).toEqual({ valid: true, needsRehash: false });
   });
 
   it('mendukung format legacy SHA-256 64 hex dan menandai needsRehash', async () => {

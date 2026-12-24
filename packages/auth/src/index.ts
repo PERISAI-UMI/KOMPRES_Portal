@@ -135,13 +135,17 @@ export async function verifyPassword(
     return { valid, needsRehash: valid && iterations < PBKDF2_ITERATIONS };
   }
 
-  // 2. Format legacy: <saltHex>:<keyHex>
+  // 2. Format legacy: <saltHex>:<keyHex> (39 akun aktif di perisai-dev-psdm memakai panjang 97 = 32:64)
+  // Coba 10.000 lalu 100.000 iterasi (standar WebCrypto/PSDM), dan JANGAN rehash agar kompatibel PSDM/CMS.
   const colonIdx = hash.indexOf(':');
   if (colonIdx > 0 && colonIdx < hash.length - 1) {
     const saltHex = hash.slice(0, colonIdx);
     const keyHex = hash.slice(colonIdx + 1);
-    const valid = await verifyPbkdf2Candidate(password, saltHex, keyHex, PBKDF2_ITERATIONS);
-    return { valid, needsRehash: valid };
+    for (const iterations of [PBKDF2_ITERATIONS, 100_000]) {
+      const valid = await verifyPbkdf2Candidate(password, saltHex, keyHex, iterations);
+      if (valid) return { valid: true, needsRehash: false };
+    }
+    return { valid: false, needsRehash: false };
   }
 
   // 3. Format legacy: SHA-256 64 karakter hex
