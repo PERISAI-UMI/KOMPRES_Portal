@@ -7,7 +7,6 @@ import {
   PointsLedgerRow,
   ProportionBar,
   formatSignedPoints,
-  paginateItems,
   type PointSource,
 } from '@/components/ui';
 import {
@@ -19,6 +18,7 @@ import { POINT_SOURCES } from '@/features/poin/schema';
 import { requirePermission } from '@/lib/auth/session';
 import { cn } from '@/lib/cn';
 import { formatWitaDate } from '@/lib/time';
+import { paginateItems } from '@/lib/pagination';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Poin' };
