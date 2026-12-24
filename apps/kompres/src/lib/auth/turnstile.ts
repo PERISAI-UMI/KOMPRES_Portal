@@ -6,6 +6,11 @@ export async function verifyTurnstileToken(
   token: string | undefined,
   remoteIp: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  // Turnstile dinonaktifkan kecuali TURNSTILE_ENABLED=true diatur secara eksplisit.
+  if (process.env.TURNSTILE_ENABLED?.trim().toLowerCase() !== 'true') {
+    return { ok: true };
+  }
+
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
   if (!secret) {
     if (process.env.NODE_ENV === 'production') {

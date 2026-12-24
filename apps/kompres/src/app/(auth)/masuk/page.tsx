@@ -13,7 +13,10 @@ export default async function MasukPage() {
     redirect(getDefaultHomePath(session));
   }
 
-  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? '';
+  const turnstileEnabled = process.env.TURNSTILE_ENABLED?.trim().toLowerCase() === 'true';
+  const turnstileSiteKey = turnstileEnabled
+    ? (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? '')
+    : '';
 
   return (
     <main className="relative flex min-h-dvh flex-col justify-center bg-bg px-4 py-12">
