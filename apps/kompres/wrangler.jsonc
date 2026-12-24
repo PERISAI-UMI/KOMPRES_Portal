@@ -20,11 +20,15 @@
     "MAIL_DRIVER": "resend",
     "MAIL_FROM_NAME": "Kompres PERISAI",
     "MAIL_DAILY_CAP": "90"
+<<<<<<< HEAD
   }
   // Binding KV opsional (disarankan untuk rate limit konsisten lintas isolate Workers):
   // "kv_namespaces": [
   //   { "binding": "RATE_LIMIT_KV", "id": "<kv-namespace-id>" }
   // ],
+=======
+  },
+>>>>>>> 7e9b9104491352f0de169d136044e0cd62d51f55
   // Secret wajib dipasang lewat `npx wrangler secret put <NAMA>`:
   // - TURSO_DATABASE_URL
   // - TURSO_AUTH_TOKEN
@@ -42,8 +46,23 @@
   // - MAIL_FROM_EMAIL
   // - MAIL_REPLY_TO (opsional)
   // - CRON_SECRET
+<<<<<<< HEAD
   // Secret opsional untuk revalidate cache dua arah CMS <-> Kompres:
   // - REVALIDATE_SECRET (jika kosong, memakai CRON_SECRET)
   // - CMS_REVALIDATE_URL
   // - CMS_REVALIDATE_SECRET
+=======
+  "main": "vinext/server/fetch-handler",
+  "assets": {
+    "directory": "dist/client",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/*",
+      "!/_next/static/*",
+      "!/*/_next/static/*"
+    ]
+  }
+>>>>>>> 7e9b9104491352f0de169d136044e0cd62d51f55
 }
