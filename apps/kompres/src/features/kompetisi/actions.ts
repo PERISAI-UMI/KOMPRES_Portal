@@ -16,9 +16,16 @@ import {
   type OpportunityInput,
 } from './schema';
 
-export type ActionResult<T = undefined> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'P2002'
+  );
+}
 
 /**
  * Tambah atau ubah kategori lomba (M_Kategori_Lomba).
@@ -138,14 +145,19 @@ export async function saveCategory(
     })
     .catch((err: unknown) => {
       if (err instanceof Error && err.message === 'NOT_FOUND') return null;
+      if (isUniqueConstraintError(err)) return null;
       throw err;
     });
 
   if (!saved) {
-    return { ok: false, error: 'Kategori yang dipilih tidak ditemukan. Muat ulang halaman.' };
+    return {
+      ok: false,
+      error: 'Kategori tidak ditemukan atau namanya sudah dipakai. Muat ulang halaman.',
+    };
   }
 
   invalidateCategoryCache();
+  invalidateOpportunitiesCache();
   revalidatePath('/kompres/kategori');
   revalidatePath('/peluang');
   revalidatePath('/lapor/baru');
@@ -172,13 +184,21 @@ async function resolveUniqueSlug(
     return base;
   }
 
+  // Ambil semua kandidat dalam satu query. Sebelumnya setiap suffix
+  // melakukan round-trip DB sehingga collision tinggi dapat memperlambat
+  // transaksi sampai puluhan query.
+  const existingSlugs = await tx.$queryRaw<Array<{ slug: string; id_kompetisi: number }>>`
+    SELECT slug, id_kompetisi
+    FROM T_Kompetisi
+    WHERE slug = ${base} OR slug LIKE ${`${base}-%`}
+  `;
+  const usedSlugs = new Set(
+    existingSlugs.filter((row) => row.id_kompetisi !== excludeId).map((row) => row.slug),
+  );
+
   for (let attempt = 0; attempt < 50; attempt++) {
     const candidate = attempt === 0 ? base : `${base}-${attempt + 1}`;
-    const clash = await tx.t_Kompetisi.findUnique({
-      where: { slug: candidate },
-      select: { id_kompetisi: true },
-    });
-    if (!clash || clash.id_kompetisi === excludeId) {
+    if (!usedSlugs.has(candidate)) {
       return candidate;
     }
   }
@@ -202,10 +222,7 @@ export async function saveOpportunity(
 
   const isUpdate = typeof rawInput.id_kompetisi === 'number' && rawInput.id_kompetisi > 0;
   const requiredPerm = isUpdate ? 'opportunities:update' : 'opportunities:create';
-  if (
-    !hasKompresDocumentAuthority(session) ||
-    !hasPermission(session.permissions, requiredPerm)
-  ) {
+  if (!hasKompresDocumentAuthority(session) || !hasPermission(session.permissions, requiredPerm)) {
     return {
       ok: false,
       error: 'Hanya pengurus Departemen Kompetisi dan Prestasi yang dapat mengelola peluang lomba.',
@@ -238,12 +255,7 @@ export async function saveOpportunity(
 
   try {
     const saved = await db.$transaction(async (tx) => {
-      const slug = await resolveUniqueSlug(
-        tx,
-        data.slug,
-        data.nama_kompetisi,
-        data.id_kompetisi,
-      );
+      const slug = await resolveUniqueSlug(tx, data.slug, data.nama_kompetisi, data.id_kompetisi);
 
       if (data.id_kompetisi) {
         const existing = await tx.t_Kompetisi.findUnique({
@@ -368,6 +380,12 @@ export async function saveOpportunity(
 
     return { ok: true, data: { id_kompetisi: saved.id_kompetisi, slug: saved.slug } };
   } catch (err: unknown) {
+    if (isUniqueConstraintError(err)) {
+      return {
+        ok: false,
+        error: 'Slug tersebut sudah dipakai peluang lain. Kosongkan slug atau gunakan teks lain.',
+      };
+    }
     if (err instanceof Error) {
       if (err.message === 'SLUG_TAKEN') {
         return {
@@ -417,32 +435,31 @@ export async function deleteOpportunity(
   }
 
   const db = getDb();
-  const deleted = await db
-    .$transaction(async (tx) => {
-      const existing = await tx.t_Kompetisi.findUnique({
-        where: { id_kompetisi: idKompetisi },
-        include: { _count: { select: { T_Partisipasi_Lomba: true } } },
-      });
-      if (!existing) return null;
-
-      await tx.t_Kompetisi.delete({ where: { id_kompetisi: idKompetisi } });
-
-      await writeAuditLog({
-        db: tx,
-        session,
-        aksi: 'DELETE_OPPORTUNITY',
-        entitas: 'kompetisi',
-        idEntitas: existing.id_kompetisi,
-        dataLama: {
-          nama_kompetisi: existing.nama_kompetisi,
-          slug: existing.slug,
-          linked_participations: existing._count.T_Partisipasi_Lomba,
-        },
-        dataBaru: { deleted: true },
-      });
-
-      return existing;
+  const deleted = await db.$transaction(async (tx) => {
+    const existing = await tx.t_Kompetisi.findUnique({
+      where: { id_kompetisi: idKompetisi },
+      include: { _count: { select: { T_Partisipasi_Lomba: true } } },
     });
+    if (!existing) return null;
+
+    await tx.t_Kompetisi.delete({ where: { id_kompetisi: idKompetisi } });
+
+    await writeAuditLog({
+      db: tx,
+      session,
+      aksi: 'DELETE_OPPORTUNITY',
+      entitas: 'kompetisi',
+      idEntitas: existing.id_kompetisi,
+      dataLama: {
+        nama_kompetisi: existing.nama_kompetisi,
+        slug: existing.slug,
+        linked_participations: existing._count.T_Partisipasi_Lomba,
+      },
+      dataBaru: { deleted: true },
+    });
+
+    return existing;
+  });
 
   if (!deleted) {
     return { ok: false, error: 'Peluang tidak ditemukan atau sudah dihapus.' };

@@ -144,7 +144,7 @@ export async function syncActiveTreatments(options?: {
       });
 
       if (outcome.hasil === 'lulus_treatment') {
-        await db.$executeRaw`
+        const updated = await db.$executeRaw`
           UPDATE T_Monev_Rapor
           SET
             hasil = 'lulus_treatment',
@@ -154,9 +154,9 @@ export async function syncActiveTreatments(options?: {
             updated_at = ${nowEpoch}
           WHERE id_rapor = ${idRapor} AND hasil = 'dalam_treatment'
         `;
-        passed++;
+        if (Number(updated) === 1) passed++;
       } else if (outcome.hasil === 'gagal_treatment') {
-        await db.$executeRaw`
+        const updated = await db.$executeRaw`
           UPDATE T_Monev_Rapor
           SET
             hasil = 'gagal_treatment',
@@ -167,7 +167,7 @@ export async function syncActiveTreatments(options?: {
             updated_at = ${nowEpoch}
           WHERE id_rapor = ${idRapor} AND hasil = 'dalam_treatment'
         `;
-        sanctioned++;
+        if (Number(updated) === 1) sanctioned++;
       } else if (jumlahTerakhir !== jumlahAwal) {
         await db.$executeRaw`
           UPDATE T_Monev_Rapor

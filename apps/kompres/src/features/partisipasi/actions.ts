@@ -7,6 +7,7 @@ import { writeAuditLog } from '@/lib/audit';
 import { checkRateLimitAsync } from '@/lib/auth/rate-limit';
 import { getCurrentSession } from '@/lib/auth/session';
 import { syncActiveTreatments } from '@/features/monev/evaluator';
+import { insertNotificationsIgnoreDuplicates } from '@/features/notifikasi/outbox';
 import {
   STAGE_SHORT_LABELS,
   addStageSchema,
@@ -20,8 +21,7 @@ import {
 } from './schema';
 
 export type ParticipationActionResult<T = undefined> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+  { ok: true; data: T } | { ok: false; error: string };
 
 const REPORT_LIMIT = 20;
 const REPORT_WINDOW_MS = 60 * 60 * 1000; // 1 jam
@@ -89,20 +89,7 @@ async function enqueueTeamNotificationOutbox(params: {
     }
   }
 
-  for (const row of rows) {
-    // Hindari kegagalan bila dedup_key sudah pernah masuk
-    const exists = await params.tx.t_Notifikasi.findFirst({
-      where: {
-        dedup_key: row.dedup_key,
-        kanal: row.kanal,
-        id_perisai: row.id_perisai,
-      },
-      select: { id_notifikasi: true },
-    });
-    if (!exists) {
-      await params.tx.t_Notifikasi.create({ data: row });
-    }
-  }
+  await insertNotificationsIgnoreDuplicates(params.tx, rows);
 }
 
 /**
@@ -171,7 +158,11 @@ export async function createParticipation(
     return { ok: false, error: 'Akun ini tidak memiliki izin membuat laporan lomba.' };
   }
 
-  const rate = await checkRateLimitAsync(`report:${session.idAkun}`, REPORT_LIMIT, REPORT_WINDOW_MS);
+  const rate = await checkRateLimitAsync(
+    `report:${session.idAkun}`,
+    REPORT_LIMIT,
+    REPORT_WINDOW_MS,
+  );
   if (!rate.allowed) {
     return {
       ok: false,
@@ -233,7 +224,7 @@ export async function createParticipation(
     }
     judulKompetisi = comp.nama_kompetisi;
     idKategori = comp.id_kategori ?? data.id_kategori;
-    kategoriLain = idKategori ? null : (comp.kategori || data.kategori_lain || 'Lainnya');
+    kategoriLain = idKategori ? null : comp.kategori || data.kategori_lain || 'Lainnya';
     tingkat = (comp.tingkat as typeof data.tingkat) || data.tingkat;
     penyelenggara = comp.penyelenggara || data.penyelenggara;
   } else if (idKategori) {
@@ -350,15 +341,15 @@ export async function createParticipation(
       },
     });
 
-    for (const member of extraMembers) {
-      await tx.t_Partisipasi_Anggota.create({
-        data: {
+    if (extraMembers.length > 0) {
+      await tx.t_Partisipasi_Anggota.createMany({
+        data: extraMembers.map((member) => ({
           id_partisipasi: partisipasi.id_partisipasi,
           id_perisai: member.id_perisai,
           nama_anggota: member.nama_anggota,
           peran: 'Anggota',
           created_at: nowEpoch,
-        },
+        })),
       });
     }
 
@@ -377,17 +368,15 @@ export async function createParticipation(
       },
     });
 
-    for (let i = 0; i < data.berkas.length; i++) {
-      const berkas = data.berkas[i];
-      if (!berkas) continue;
-      await tx.t_Partisipasi_Berkas.create({
-        data: {
+    if (data.berkas.length > 0) {
+      await tx.t_Partisipasi_Berkas.createMany({
+        data: data.berkas.map((berkas, i) => ({
           id_tahap: tahap.id_tahap,
           id_media: berkas.id_media,
           jenis_berkas: berkas.jenis_berkas,
           urutan: i,
           created_at: nowEpoch,
-        },
+        })),
       });
     }
 
@@ -461,7 +450,11 @@ export async function addStage(
     return { ok: false, error: 'Akun ini tidak memiliki izin menambahkan tahap lomba.' };
   }
 
-  const rate = await checkRateLimitAsync(`report:${session.idAkun}`, REPORT_LIMIT, REPORT_WINDOW_MS);
+  const rate = await checkRateLimitAsync(
+    `report:${session.idAkun}`,
+    REPORT_LIMIT,
+    REPORT_WINDOW_MS,
+  );
   if (!rate.allowed) {
     return {
       ok: false,
@@ -520,7 +513,10 @@ export async function addStage(
       select: { id_media: true },
     });
     if (foundMedia.length !== mediaIds.length) {
-      return { ok: false, error: 'Sebagian berkas bukti tidak ditemukan. Unggah ulang berkas Anda.' };
+      return {
+        ok: false,
+        error: 'Sebagian berkas bukti tidak ditemukan. Unggah ulang berkas Anda.',
+      };
     }
   }
 

@@ -2,7 +2,7 @@
 
 import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import { getDb } from '@perisai/db';
+import { getDb, type Prisma } from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
@@ -14,10 +14,10 @@ import {
   type MarkEmailProblemInput,
 } from './schema';
 import { EMAIL_PROBLEM_KIND, processEmailQueue, type ProcessQueueSummary } from './worker';
+import { insertNotificationsIgnoreDuplicates } from './outbox';
 
 export type NotificationActionResult<T = undefined> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+  { ok: true; data: T } | { ok: false; error: string };
 
 /** Tandai satu notifikasi kotak masuk portal milik sendiri sebagai dibaca. */
 export async function markNotificationRead(
@@ -147,9 +147,7 @@ export async function composeNotification(
       where: { id_partisipasi: data.id_partisipasi, id_perisai: { not: null } },
       select: { id_perisai: true },
     });
-    targetPrns = anggotaTim
-      .map((a) => a.id_perisai)
-      .filter((v): v is string => v !== null);
+    targetPrns = anggotaTim.map((a) => a.id_perisai).filter((v): v is string => v !== null);
   } else if (data.target_type === 'manual') {
     targetPrns = Array.from(new Set(data.selected_prns));
   }
@@ -189,56 +187,31 @@ export async function composeNotification(
   let emailQueuedCount = 0;
 
   await db.$transaction(async (tx) => {
+    const notificationRows: Prisma.T_NotifikasiCreateManyInput[] = [];
     for (const member of internalMembers) {
-      await tx.t_Notifikasi.create({
-        data: {
-          id_perisai: member.id_perisai,
-          email_tujuan: null,
-          kanal: 'portal',
-          jenis: 'pesan_bebas',
-          judul: data.judul,
-          isi: data.isi,
-          tautan: data.tautan,
-          prioritas: 5,
-          status: 'terkirim',
-          jadwal_kirim: nowEpoch,
-          dikirim_pada: nowEpoch,
-          dedup_key: batchKey,
-          dibuat_oleh: session.idPerisai,
-          created_at: nowEpoch,
-        },
+      notificationRows.push({
+        id_perisai: member.id_perisai,
+        email_tujuan: null,
+        kanal: 'portal',
+        jenis: 'pesan_bebas',
+        judul: data.judul,
+        isi: data.isi,
+        tautan: data.tautan,
+        prioritas: 5,
+        status: 'terkirim',
+        jadwal_kirim: nowEpoch,
+        dikirim_pada: nowEpoch,
+        dedup_key: batchKey,
+        dibuat_oleh: session.idPerisai,
+        created_at: nowEpoch,
       });
       portalCount++;
 
       const emailLower = (member.email ?? '').trim().toLowerCase();
       if (isValidEmailAddress(emailLower) && !problemSet.has(emailLower)) {
-        await tx.t_Notifikasi.create({
-          data: {
-            id_perisai: member.id_perisai,
-            email_tujuan: emailLower,
-            kanal: 'email',
-            jenis: 'pesan_bebas',
-            judul: data.judul,
-            isi: data.isi,
-            tautan: data.tautan,
-            prioritas: 5,
-            status: 'antre',
-            jadwal_kirim: jadwalKirim,
-            dedup_key: batchKey,
-            dibuat_oleh: session.idPerisai,
-            created_at: nowEpoch,
-          },
-        });
-        emailQueuedCount++;
-      }
-    }
-
-    for (const extEmail of externalList) {
-      if (problemSet.has(extEmail)) continue;
-      await tx.t_Notifikasi.create({
-        data: {
-          id_perisai: null,
-          email_tujuan: extEmail,
+        notificationRows.push({
+          id_perisai: member.id_perisai,
+          email_tujuan: emailLower,
           kanal: 'email',
           jenis: 'pesan_bebas',
           judul: data.judul,
@@ -247,13 +220,35 @@ export async function composeNotification(
           prioritas: 5,
           status: 'antre',
           jadwal_kirim: jadwalKirim,
-          dedup_key: `${batchKey}:ext:${extEmail}`,
+          dedup_key: batchKey,
           dibuat_oleh: session.idPerisai,
           created_at: nowEpoch,
-        },
+        });
+        emailQueuedCount++;
+      }
+    }
+
+    for (const extEmail of externalList) {
+      if (problemSet.has(extEmail)) continue;
+      notificationRows.push({
+        id_perisai: null,
+        email_tujuan: extEmail,
+        kanal: 'email',
+        jenis: 'pesan_bebas',
+        judul: data.judul,
+        isi: data.isi,
+        tautan: data.tautan,
+        prioritas: 5,
+        status: 'antre',
+        jadwal_kirim: jadwalKirim,
+        dedup_key: `${batchKey}:ext:${extEmail}`,
+        dibuat_oleh: session.idPerisai,
+        created_at: nowEpoch,
       });
       emailQueuedCount++;
     }
+
+    await insertNotificationsIgnoreDuplicates(tx, notificationRows);
 
     await writeAuditLog({
       db: tx,
@@ -293,7 +288,8 @@ export async function markEmailProblem(
   ) {
     return {
       ok: false,
-      error: 'Hanya pengurus Departemen Kompetisi dan Prestasi yang dapat menandai email bermasalah.',
+      error:
+        'Hanya pengurus Departemen Kompetisi dan Prestasi yang dapat menandai email bermasalah.',
     };
   }
 

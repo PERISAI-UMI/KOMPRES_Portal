@@ -1,9 +1,5 @@
 import { getDb } from '@perisai/db';
-import {
-  buildNotificationEmail,
-  getMailSender,
-  type MailSender,
-} from '@/lib/mail';
+import { buildNotificationEmail, getMailSender, type MailSender } from '@/lib/mail';
 import {
   MAX_MAIL_ATTEMPTS,
   canSendEmailNow,
@@ -14,6 +10,8 @@ import {
 } from './rules';
 
 export const EMAIL_PROBLEM_KIND = 'email_bermasalah' as const;
+const EMAIL_CLAIM_PREFIX = '__kompres_email_claim__:';
+const EMAIL_CLAIM_TTL_SECONDS = 10 * 60;
 
 export interface ProcessQueueSummary {
   processed: number;
@@ -62,11 +60,7 @@ export async function processEmailQueue(params?: {
         status: 'antre',
         jadwal_kirim: { lte: nowEpoch },
       },
-      orderBy: [
-        { prioritas: 'asc' },
-        { jadwal_kirim: 'asc' },
-        { id_notifikasi: 'asc' },
-      ],
+      orderBy: [{ prioritas: 'asc' }, { jadwal_kirim: 'asc' }, { id_notifikasi: 'asc' }],
       take: limit,
       include: {
         M_Anggota_T_Notifikasi_id_perisaiToM_Anggota: {
@@ -90,12 +84,27 @@ export async function processEmailQueue(params?: {
   let skipped = 0;
 
   for (const row of queuedRows) {
+    const claimToken = `${EMAIL_CLAIM_PREFIX}${crypto.randomUUID()}`;
+    const claimed = await db.t_Notifikasi.updateMany({
+      where: {
+        id_notifikasi: row.id_notifikasi,
+        kanal: 'email',
+        status: 'antre',
+        jadwal_kirim: { lte: nowEpoch },
+      },
+      data: {
+        pesan_error: claimToken,
+        jadwal_kirim: nowEpoch + EMAIL_CLAIM_TTL_SECONDS,
+      },
+    });
+    if (claimed.count !== 1) continue;
+
     const email = row.email_tujuan?.trim().toLowerCase() ?? '';
     if (!email || !isValidEmailAddress(email) || problemEmailSet.has(email)) {
       processed++;
       failed++;
-      await db.t_Notifikasi.update({
-        where: { id_notifikasi: row.id_notifikasi },
+      await db.t_Notifikasi.updateMany({
+        where: { id_notifikasi: row.id_notifikasi, pesan_error: claimToken },
         data: {
           status: 'gagal',
           percobaan: row.percobaan + 1,
@@ -116,6 +125,10 @@ export async function processEmailQueue(params?: {
 
     if (!decision.send) {
       skipped++;
+      await db.t_Notifikasi.updateMany({
+        where: { id_notifikasi: row.id_notifikasi, pesan_error: claimToken },
+        data: { pesan_error: null, jadwal_kirim: nowEpoch + 300 },
+      });
       continue;
     }
 
@@ -139,8 +152,8 @@ export async function processEmailQueue(params?: {
     if (result.ok) {
       sent++;
       sentToday++;
-      await db.t_Notifikasi.update({
-        where: { id_notifikasi: row.id_notifikasi },
+      await db.t_Notifikasi.updateMany({
+        where: { id_notifikasi: row.id_notifikasi, pesan_error: claimToken },
         data: {
           status: 'terkirim',
           dikirim_pada: nowEpoch,
@@ -152,8 +165,8 @@ export async function processEmailQueue(params?: {
       const nextAttempt = row.percobaan + 1;
       if (nextAttempt >= MAX_MAIL_ATTEMPTS) {
         failed++;
-        await db.t_Notifikasi.update({
-          where: { id_notifikasi: row.id_notifikasi },
+        await db.t_Notifikasi.updateMany({
+          where: { id_notifikasi: row.id_notifikasi, pesan_error: claimToken },
           data: {
             status: 'gagal',
             percobaan: nextAttempt,
@@ -163,8 +176,8 @@ export async function processEmailQueue(params?: {
       } else {
         retried++;
         const delay = computeRetryDelaySeconds(nextAttempt);
-        await db.t_Notifikasi.update({
-          where: { id_notifikasi: row.id_notifikasi },
+        await db.t_Notifikasi.updateMany({
+          where: { id_notifikasi: row.id_notifikasi, pesan_error: claimToken },
           data: {
             status: 'antre',
             percobaan: nextAttempt,

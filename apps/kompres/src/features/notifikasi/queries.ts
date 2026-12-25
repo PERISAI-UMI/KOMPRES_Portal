@@ -1,10 +1,6 @@
 import { getDb } from '@perisai/db';
 import { isSmtpConfigured } from '@/lib/mail';
-import {
-  getMailDailyCap,
-  getStartOfTodayWitaEpoch,
-  isValidEmailAddress,
-} from './rules';
+import { getMailDailyCap, getStartOfTodayWitaEpoch, isValidEmailAddress } from './rules';
 import { EMAIL_PROBLEM_KIND } from './worker';
 
 export interface PortalNotificationItem {
@@ -197,6 +193,8 @@ export async function getComposeRecipientOptions() {
     }),
     db.t_Notifikasi.findMany({
       where: { jenis: EMAIL_PROBLEM_KIND, status: 'dibatalkan' },
+      take: 500,
+      orderBy: { created_at: 'desc' },
       select: { email_tujuan: true },
     }),
   ]);
