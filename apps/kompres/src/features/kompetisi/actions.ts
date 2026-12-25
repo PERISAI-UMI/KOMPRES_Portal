@@ -1,7 +1,17 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb, type Prisma } from '@perisai/db';
+import {
+  count,
+  eq,
+  getDb,
+  M_Departemen,
+  M_Kategori_Lomba,
+  sql,
+  T_Kompetisi,
+  T_Partisipasi_Lomba,
+  type DbOrTx,
+} from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
@@ -19,12 +29,18 @@ import {
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
 function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'P2002'
-  );
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { code?: unknown; message?: unknown; cause?: unknown };
+  const code = typeof err.code === 'string' ? err.code : '';
+  const msg = typeof err.message === 'string' ? err.message : '';
+  if (
+    code === 'SQLITE_CONSTRAINT' ||
+    code === 'SQLITE_CONSTRAINT_UNIQUE' ||
+    msg.includes('UNIQUE constraint failed')
+  ) {
+    return true;
+  }
+  return err.cause ? isUniqueConstraintError(err.cause) : false;
 }
 
 /**
@@ -60,13 +76,13 @@ export async function saveCategory(
   const db = getDb();
   const nowEpoch = Math.floor(Date.now() / 1000);
 
-  const duplicateRows = await db.$queryRaw<Array<{ id_kategori: number }>>`
+  const duplicateRows = await db.all<{ id_kategori: number }>(sql`
     SELECT id_kategori FROM M_Kategori_Lomba
     WHERE LOWER(nama_kategori) = LOWER(${nama_kategori})
     LIMIT 1
-  `;
+  `);
   const dup = duplicateRows[0];
-  if (dup && dup.id_kategori !== id_kategori) {
+  if (dup && Number(dup.id_kategori) !== id_kategori) {
     return {
       ok: false,
       error: `Kategori "${nama_kategori}" sudah ada. Gunakan nama lain atau ubah kategori yang tersedia.`,
@@ -74,23 +90,29 @@ export async function saveCategory(
   }
 
   const saved = await db
-    .$transaction(async (tx) => {
+    .transaction(async (tx) => {
       if (id_kategori) {
-        const existing = await tx.m_Kategori_Lomba.findUnique({ where: { id_kategori } });
+        const [existing] = await tx
+          .select()
+          .from(M_Kategori_Lomba)
+          .where(eq(M_Kategori_Lomba.id_kategori, id_kategori))
+          .limit(1);
         if (!existing) {
           throw new Error('NOT_FOUND');
         }
 
-        const updated = await tx.m_Kategori_Lomba.update({
-          where: { id_kategori },
-          data: {
+        const [updated] = await tx
+          .update(M_Kategori_Lomba)
+          .set({
             nama_kategori,
             urutan,
             is_utama: is_utama ? 1 : 0,
             is_active: is_active ? 1 : 0,
             updated_at: nowEpoch,
-          },
-        });
+          })
+          .where(eq(M_Kategori_Lomba.id_kategori, id_kategori))
+          .returning();
+        if (!updated) throw new Error('NOT_FOUND');
 
         await writeAuditLog({
           db: tx,
@@ -115,16 +137,18 @@ export async function saveCategory(
         return updated;
       }
 
-      const created = await tx.m_Kategori_Lomba.create({
-        data: {
+      const [created] = await tx
+        .insert(M_Kategori_Lomba)
+        .values({
           nama_kategori,
           urutan,
           is_utama: is_utama ? 1 : 0,
           is_active: is_active ? 1 : 0,
           created_at: nowEpoch,
           updated_at: nowEpoch,
-        },
-      });
+        })
+        .returning();
+      if (!created) throw new Error('CREATE_FAILED');
 
       await writeAuditLog({
         db: tx,
@@ -166,7 +190,7 @@ export async function saveCategory(
 }
 
 async function resolveUniqueSlug(
-  tx: Prisma.TransactionClient,
+  tx: DbOrTx,
   requestedSlug: string,
   fallbackTitle: string,
   excludeId?: number,
@@ -174,26 +198,25 @@ async function resolveUniqueSlug(
   const base = requestedSlug || slugifyCompetition(fallbackTitle);
 
   if (requestedSlug) {
-    const clash = await tx.t_Kompetisi.findUnique({
-      where: { slug: base },
-      select: { id_kompetisi: true },
-    });
+    const [clash] = await tx
+      .select({ id_kompetisi: T_Kompetisi.id_kompetisi })
+      .from(T_Kompetisi)
+      .where(eq(T_Kompetisi.slug, base))
+      .limit(1);
     if (clash && clash.id_kompetisi !== excludeId) {
       throw new Error('SLUG_TAKEN');
     }
     return base;
   }
 
-  // Ambil semua kandidat dalam satu query. Sebelumnya setiap suffix
-  // melakukan round-trip DB sehingga collision tinggi dapat memperlambat
-  // transaksi sampai puluhan query.
-  const existingSlugs = await tx.$queryRaw<Array<{ slug: string; id_kompetisi: number }>>`
+  // Ambil semua kandidat dalam satu query.
+  const existingSlugs = await tx.all<{ slug: string; id_kompetisi: number }>(sql`
     SELECT slug, id_kompetisi
     FROM T_Kompetisi
     WHERE slug = ${base} OR slug LIKE ${`${base}-%`}
-  `;
+  `);
   const usedSlugs = new Set(
-    existingSlugs.filter((row) => row.id_kompetisi !== excludeId).map((row) => row.slug),
+    existingSlugs.filter((row) => Number(row.id_kompetisi) !== excludeId).map((row) => row.slug),
   );
 
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -240,27 +263,34 @@ export async function saveOpportunity(
   const nowEpoch = Math.floor(Date.now() / 1000);
   const db = getDb();
 
-  const kategoriRow = await db.m_Kategori_Lomba.findUnique({
-    where: { id_kategori: data.id_kategori },
-    select: { id_kategori: true, nama_kategori: true },
-  });
+  const [kategoriRow] = await db
+    .select({
+      id_kategori: M_Kategori_Lomba.id_kategori,
+      nama_kategori: M_Kategori_Lomba.nama_kategori,
+    })
+    .from(M_Kategori_Lomba)
+    .where(eq(M_Kategori_Lomba.id_kategori, data.id_kategori))
+    .limit(1);
   if (!kategoriRow) {
     return { ok: false, error: 'Kategori lomba yang dipilih tidak ditemukan.' };
   }
 
-  const kompresDept = await db.m_Departemen.findFirst({
-    where: { singkatan: 'KOMPRES' },
-    select: { id_departemen: true },
-  });
+  const [kompresDept] = await db
+    .select({ id_departemen: M_Departemen.id_departemen })
+    .from(M_Departemen)
+    .where(eq(M_Departemen.singkatan, 'KOMPRES'))
+    .limit(1);
 
   try {
-    const saved = await db.$transaction(async (tx) => {
+    const saved = await db.transaction(async (tx) => {
       const slug = await resolveUniqueSlug(tx, data.slug, data.nama_kompetisi, data.id_kompetisi);
 
       if (data.id_kompetisi) {
-        const existing = await tx.t_Kompetisi.findUnique({
-          where: { id_kompetisi: data.id_kompetisi },
-        });
+        const [existing] = await tx
+          .select()
+          .from(T_Kompetisi)
+          .where(eq(T_Kompetisi.id_kompetisi, data.id_kompetisi))
+          .limit(1);
         if (!existing) throw new Error('NOT_FOUND');
 
         if (
@@ -273,9 +303,9 @@ export async function saveOpportunity(
         const tanggalPublish =
           existing.tanggal_publish ?? (data.status === 'published' ? nowEpoch : null);
 
-        const updated = await tx.t_Kompetisi.update({
-          where: { id_kompetisi: data.id_kompetisi },
-          data: {
+        const [updated] = await tx
+          .update(T_Kompetisi)
+          .set({
             nama_kompetisi: data.nama_kompetisi,
             slug,
             penyelenggara: data.penyelenggara,
@@ -294,8 +324,10 @@ export async function saveOpportunity(
             tanggal_publish: tanggalPublish,
             diperbarui_oleh: session.idPerisai,
             updated_at: nowEpoch,
-          },
-        });
+          })
+          .where(eq(T_Kompetisi.id_kompetisi, data.id_kompetisi))
+          .returning();
+        if (!updated) throw new Error('NOT_FOUND');
 
         await writeAuditLog({
           db: tx,
@@ -324,8 +356,9 @@ export async function saveOpportunity(
         return updated;
       }
 
-      const created = await tx.t_Kompetisi.create({
-        data: {
+      const [created] = await tx
+        .insert(T_Kompetisi)
+        .values({
           id_departemen: kompresDept?.id_departemen ?? null,
           nama_kompetisi: data.nama_kompetisi,
           slug,
@@ -347,8 +380,9 @@ export async function saveOpportunity(
           diperbarui_oleh: session.idPerisai,
           created_at: nowEpoch,
           updated_at: nowEpoch,
-        },
-      });
+        })
+        .returning();
+      if (!created) throw new Error('CREATE_FAILED');
 
       await writeAuditLog({
         db: tx,
@@ -435,14 +469,20 @@ export async function deleteOpportunity(
   }
 
   const db = getDb();
-  const deleted = await db.$transaction(async (tx) => {
-    const existing = await tx.t_Kompetisi.findUnique({
-      where: { id_kompetisi: idKompetisi },
-      include: { _count: { select: { T_Partisipasi_Lomba: true } } },
-    });
+  const deleted = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(T_Kompetisi)
+      .where(eq(T_Kompetisi.id_kompetisi, idKompetisi))
+      .limit(1);
     if (!existing) return null;
 
-    await tx.t_Kompetisi.delete({ where: { id_kompetisi: idKompetisi } });
+    const [partCount] = await tx
+      .select({ total: count() })
+      .from(T_Partisipasi_Lomba)
+      .where(eq(T_Partisipasi_Lomba.id_kompetisi, idKompetisi));
+
+    await tx.delete(T_Kompetisi).where(eq(T_Kompetisi.id_kompetisi, idKompetisi));
 
     await writeAuditLog({
       db: tx,
@@ -453,7 +493,7 @@ export async function deleteOpportunity(
       dataLama: {
         nama_kompetisi: existing.nama_kompetisi,
         slug: existing.slug,
-        linked_participations: existing._count.T_Partisipasi_Lomba,
+        linked_participations: partCount?.total ?? 0,
       },
       dataBaru: { deleted: true },
     });

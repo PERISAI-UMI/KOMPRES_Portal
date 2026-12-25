@@ -19,7 +19,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ['@perisai/db', '@perisai/auth', '@perisai/permissions'],
-  serverExternalPackages: ['@prisma/client', '@libsql/client'],
+  serverExternalPackages: ['@libsql/client'],
   experimental: {
     optimizePackageImports: ['lucide-react', '@tanstack/react-table'],
   },

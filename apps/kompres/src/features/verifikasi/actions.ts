@@ -1,14 +1,38 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb, type Prisma } from '@perisai/db';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getDb,
+  inArray,
+  isNull,
+  M_Anggota,
+  M_Capaian_Lomba,
+  M_Kategori_Lomba,
+  ne,
+  T_Media,
+  T_Partisipasi_Anggota,
+  T_Partisipasi_Berkas,
+  T_Partisipasi_Lomba,
+  T_Partisipasi_Tahap,
+  T_Poin_Lomba,
+  T_Prestasi,
+  T_Prestasi_Anggota,
+  type DbOrTx,
+} from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { BONUS_KETUA_TIM_POIN } from '@/features/capaian/schema';
 import { STAGE_SHORT_LABELS, type ParticipationStage } from '@/features/partisipasi/schema';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
 import { invalidatePointsCache } from '@/lib/master-cache';
-import { insertNotificationsIgnoreDuplicates } from '@/features/notifikasi/outbox';
+import {
+  insertNotificationsIgnoreDuplicates,
+  type NotificationOutboxInput,
+} from '@/features/notifikasi/outbox';
 import {
   buildPrestasiPayload,
   computeHighestVerifiedStage,
@@ -23,7 +47,7 @@ export type VerifyActionResult<T = undefined> =
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function enqueueVerificationNotifications(params: {
-  tx: Prisma.TransactionClient;
+  tx: DbOrTx;
   memberPrns: string[];
   jenis: string;
   judul: string;
@@ -35,14 +59,20 @@ async function enqueueVerificationNotifications(params: {
   const uniquePrns = Array.from(new Set(params.memberPrns.filter(Boolean)));
   if (uniquePrns.length === 0) return;
 
-  const members = await params.tx.m_Anggota.findMany({
-    where: { id_perisai: { in: uniquePrns }, status: 'aktif', deleted_at: null },
-    select: { id_perisai: true, email: true },
-  });
+  const members = await params.tx
+    .select({ id_perisai: M_Anggota.id_perisai, email: M_Anggota.email })
+    .from(M_Anggota)
+    .where(
+      and(
+        inArray(M_Anggota.id_perisai, uniquePrns),
+        eq(M_Anggota.status, 'aktif'),
+        isNull(M_Anggota.deleted_at),
+      ),
+    );
 
   const nowEpoch = Math.floor(Date.now() / 1000);
 
-  const rows: Prisma.T_NotifikasiCreateManyInput[] = [];
+  const rows: NotificationOutboxInput[] = [];
   for (const m of members) {
     const isi = params.isiPerMember(m.id_perisai);
 
@@ -118,33 +148,52 @@ export async function verifyStage(
   const data = parsed.data;
   const db = getDb();
 
-  const stage = await db.t_Partisipasi_Tahap.findUnique({
-    where: { id_tahap: data.id_tahap },
-    include: {
-      T_Partisipasi_Berkas: {
-        orderBy: { urutan: 'asc' },
-        include: { T_Media: { select: { url: true } } },
-      },
-      T_Partisipasi_Lomba: {
-        include: {
-          M_Kategori_Lomba: { select: { nama_kategori: true } },
-          T_Partisipasi_Anggota: {
-            orderBy: [{ peran: 'desc' }, { id_partisipasi_anggota: 'asc' }],
-          },
-          T_Partisipasi_Tahap: {
-            select: { id_tahap: true, tahap: true, status_verifikasi: true },
-          },
-        },
-      },
-    },
-  });
+  const [stageJoin] = await db
+    .select({
+      stage: T_Partisipasi_Tahap,
+      partisipasi: T_Partisipasi_Lomba,
+      kategori_nama: M_Kategori_Lomba.nama_kategori,
+    })
+    .from(T_Partisipasi_Tahap)
+    .innerJoin(
+      T_Partisipasi_Lomba,
+      eq(T_Partisipasi_Lomba.id_partisipasi, T_Partisipasi_Tahap.id_partisipasi),
+    )
+    .leftJoin(M_Kategori_Lomba, eq(M_Kategori_Lomba.id_kategori, T_Partisipasi_Lomba.id_kategori))
+    .where(eq(T_Partisipasi_Tahap.id_tahap, data.id_tahap))
+    .limit(1);
 
-  if (!stage) {
+  if (!stageJoin) {
     return { ok: false, error: 'Tahap laporan yang dipilih tidak ditemukan.' };
   }
 
-  const partisipasi = stage.T_Partisipasi_Lomba;
-  const members = partisipasi.T_Partisipasi_Anggota;
+  const stage = stageJoin.stage;
+  const partisipasi = stageJoin.partisipasi;
+
+  const [berkasRows, members, allStages] = await Promise.all([
+    db
+      .select({
+        jenis_berkas: T_Partisipasi_Berkas.jenis_berkas,
+        url: T_Media.url,
+      })
+      .from(T_Partisipasi_Berkas)
+      .innerJoin(T_Media, eq(T_Media.id_media, T_Partisipasi_Berkas.id_media))
+      .where(eq(T_Partisipasi_Berkas.id_tahap, stage.id_tahap))
+      .orderBy(asc(T_Partisipasi_Berkas.urutan)),
+    db
+      .select()
+      .from(T_Partisipasi_Anggota)
+      .where(eq(T_Partisipasi_Anggota.id_partisipasi, partisipasi.id_partisipasi))
+      .orderBy(desc(T_Partisipasi_Anggota.peran), asc(T_Partisipasi_Anggota.id_partisipasi_anggota)),
+    db
+      .select({
+        id_tahap: T_Partisipasi_Tahap.id_tahap,
+        tahap: T_Partisipasi_Tahap.tahap,
+        status_verifikasi: T_Partisipasi_Tahap.status_verifikasi,
+      })
+      .from(T_Partisipasi_Tahap)
+      .where(eq(T_Partisipasi_Tahap.id_partisipasi, partisipasi.id_partisipasi)),
+  ]);
 
   // Aturan keras: verifikator tidak boleh memverifikasi laporan yang melibatkan dirinya
   if (
@@ -164,8 +213,7 @@ export async function verifyStage(
   const nowEpoch = Math.floor(Date.now() / 1000);
   const stageKey = stage.tahap as ParticipationStage;
   const teamPrns = members.map((m) => m.id_perisai).filter((v): v is string => v !== null);
-  const kategoriText =
-    partisipasi.M_Kategori_Lomba?.nama_kategori ?? partisipasi.kategori_lain ?? null;
+  const kategoriText = stageJoin.kategori_nama ?? partisipasi.kategori_lain ?? null;
 
   if (data.keputusan === 'setujui') {
     if (stage.status_verifikasi === 'terverifikasi') {
@@ -176,45 +224,49 @@ export async function verifyStage(
       };
     }
 
-    const capaian = await db.m_Capaian_Lomba.findUnique({
-      where: { id_capaian: data.id_capaian! },
-    });
+    const [capaian] = await db
+      .select()
+      .from(M_Capaian_Lomba)
+      .where(eq(M_Capaian_Lomba.id_capaian, data.id_capaian!))
+      .limit(1);
     if (!capaian || capaian.is_active !== 1) {
       return { ok: false, error: 'Capaian yang dipilih tidak tersedia atau tidak aktif.' };
     }
 
     try {
-      await db.$transaction(async (tx) => {
+      await db.transaction(async (tx) => {
         // CAS guard: status berubah menjadi terverifikasi di awal transaksi.
-        // Request kedua akan memperoleh count 0 dan seluruh transaksinya
-        // dibatalkan, sehingga poin/prestasi/notifikasi tidak terduplikasi.
-        const claimed = await tx.t_Partisipasi_Tahap.updateMany({
-          where: {
-            id_tahap: stage.id_tahap,
-            status_verifikasi: stage.status_verifikasi,
-          },
-          data: {
+        const claimed = await tx
+          .update(T_Partisipasi_Tahap)
+          .set({
             status_verifikasi: 'terverifikasi',
             updated_at: nowEpoch,
-          },
-        });
-        if (claimed.count !== 1) {
+          })
+          .where(
+            and(
+              eq(T_Partisipasi_Tahap.id_tahap, stage.id_tahap),
+              eq(T_Partisipasi_Tahap.status_verifikasi, stage.status_verifikasi),
+            ),
+          )
+          .returning({ id_tahap: T_Partisipasi_Tahap.id_tahap });
+        if (claimed.length !== 1) {
           throw new Error('STALE_VERIFICATION');
         }
 
         // Hapus poin tahap ini jika sebelumnya pernah diverifikasi lalu diubah
-        await tx.t_Poin_Lomba.deleteMany({
-          where: { id_tahap: stage.id_tahap },
-        });
+        await tx.delete(T_Poin_Lomba).where(eq(T_Poin_Lomba.id_tahap, stage.id_tahap));
 
-        const existingBonusOnOtherStage = await tx.t_Poin_Lomba.findFirst({
-          where: {
-            id_partisipasi: partisipasi.id_partisipasi,
-            jenis_poin: 'bonus_ketua_tim',
-            id_tahap: { not: stage.id_tahap },
-          },
-          select: { id_poin: true },
-        });
+        const [existingBonusOnOtherStage] = await tx
+          .select({ id_poin: T_Poin_Lomba.id_poin })
+          .from(T_Poin_Lomba)
+          .where(
+            and(
+              eq(T_Poin_Lomba.id_partisipasi, partisipasi.id_partisipasi),
+              eq(T_Poin_Lomba.jenis_poin, 'bonus_ketua_tim'),
+              ne(T_Poin_Lomba.id_tahap, stage.id_tahap),
+            ),
+          )
+          .limit(1);
 
         const plan = computeStagePointsPlan({
           capaian: {
@@ -229,9 +281,9 @@ export async function verifyStage(
           alreadyHasTeamLeaderBonus: Boolean(existingBonusOnOtherStage),
         });
 
-        await tx.t_Partisipasi_Tahap.update({
-          where: { id_tahap: stage.id_tahap },
-          data: {
+        await tx
+          .update(T_Partisipasi_Tahap)
+          .set({
             status_verifikasi: 'terverifikasi',
             id_capaian: capaian.id_capaian,
             status_poin: plan.status_poin,
@@ -239,38 +291,40 @@ export async function verifyStage(
             diverifikasi_oleh: session.idPerisai,
             diverifikasi_pada: nowEpoch,
             updated_at: nowEpoch,
-          },
-        });
+          })
+          .where(eq(T_Partisipasi_Tahap.id_tahap, stage.id_tahap));
 
-        await tx.t_Poin_Lomba.createMany({
-          data: plan.entries.map((entry) => ({
-            id_perisai: entry.id_perisai,
-            id_periode: partisipasi.id_periode,
-            id_partisipasi: partisipasi.id_partisipasi,
-            id_tahap: stage.id_tahap,
-            id_capaian: entry.jenis_poin === 'capaian' ? capaian.id_capaian : null,
-            jenis_poin: entry.jenis_poin,
-            poin_didapat: entry.poin_didapat,
-            keterangan: entry.keterangan,
-            dicatat_oleh: session.idPerisai,
-            created_at: nowEpoch,
-          })),
-        });
+        if (plan.entries.length > 0) {
+          await tx.insert(T_Poin_Lomba).values(
+            plan.entries.map((entry) => ({
+              id_perisai: entry.id_perisai,
+              id_periode: partisipasi.id_periode,
+              id_partisipasi: partisipasi.id_partisipasi,
+              id_tahap: stage.id_tahap,
+              id_capaian: entry.jenis_poin === 'capaian' ? capaian.id_capaian : null,
+              jenis_poin: entry.jenis_poin,
+              poin_didapat: entry.poin_didapat,
+              keterangan: entry.keterangan,
+              dicatat_oleh: session.idPerisai,
+              created_at: nowEpoch,
+            })),
+          );
+        }
 
-        const updatedStages = partisipasi.T_Partisipasi_Tahap.map((s) =>
+        const updatedStages = allStages.map((s) =>
           s.id_tahap === stage.id_tahap ? { ...s, status_verifikasi: 'terverifikasi' } : s,
         );
         const highest = computeHighestVerifiedStage(updatedStages);
 
-        await tx.t_Partisipasi_Lomba.update({
-          where: { id_partisipasi: partisipasi.id_partisipasi },
-          data: {
+        await tx
+          .update(T_Partisipasi_Lomba)
+          .set({
             tahap_tertinggi: highest,
             status_partisipasi:
               stageKey === 'pemenang' ? 'selesai' : partisipasi.status_partisipasi,
             updated_at: nowEpoch,
-          },
-        });
+          })
+          .where(eq(T_Partisipasi_Lomba.id_partisipasi, partisipasi.id_partisipasi));
 
         // Buat atau perbarui T_Prestasi + T_Prestasi_Anggota otomatis saat pemenang terverifikasi
         if (stageKey === 'pemenang') {
@@ -284,23 +338,21 @@ export async function verifyStage(
             label_peringkat: stage.label_peringkat,
             tanggal: stage.tanggal,
             members,
-            berkas: stage.T_Partisipasi_Berkas.map((b) => ({
-              jenis_berkas: b.jenis_berkas,
-              url: b.T_Media.url,
-            })),
+            berkas: berkasRows,
           });
 
           if (prestasiPayload) {
-            const existingPrestasi = await tx.t_Prestasi.findUnique({
-              where: { id_partisipasi: partisipasi.id_partisipasi },
-              select: { id_prestasi: true },
-            });
+            const [existingPrestasi] = await tx
+              .select({ id_prestasi: T_Prestasi.id_prestasi })
+              .from(T_Prestasi)
+              .where(eq(T_Prestasi.id_partisipasi, partisipasi.id_partisipasi))
+              .limit(1);
 
             let idPrestasi: number;
             if (existingPrestasi) {
-              await tx.t_Prestasi.update({
-                where: { id_prestasi: existingPrestasi.id_prestasi },
-                data: {
+              await tx
+                .update(T_Prestasi)
+                .set({
                   id_perisai: prestasiPayload.id_perisai,
                   nama_kompetisi: prestasiPayload.nama_kompetisi,
                   judul_karya: prestasiPayload.judul_karya,
@@ -312,15 +364,16 @@ export async function verifyStage(
                   foto_dokumentasi: prestasiPayload.foto_dokumentasi,
                   link_sertifikat: prestasiPayload.link_sertifikat,
                   updated_at: nowEpoch,
-                },
-              });
+                })
+                .where(eq(T_Prestasi.id_prestasi, existingPrestasi.id_prestasi));
               idPrestasi = existingPrestasi.id_prestasi;
-              await tx.t_Prestasi_Anggota.deleteMany({
-                where: { id_prestasi: idPrestasi },
-              });
+              await tx
+                .delete(T_Prestasi_Anggota)
+                .where(eq(T_Prestasi_Anggota.id_prestasi, idPrestasi));
             } else {
-              const createdPrestasi = await tx.t_Prestasi.create({
-                data: {
+              const [createdPrestasi] = await tx
+                .insert(T_Prestasi)
+                .values({
                   id_perisai: prestasiPayload.id_perisai,
                   nama_kompetisi: prestasiPayload.nama_kompetisi,
                   judul_karya: prestasiPayload.judul_karya,
@@ -334,21 +387,23 @@ export async function verifyStage(
                   id_partisipasi: prestasiPayload.id_partisipasi,
                   created_at: nowEpoch,
                   updated_at: nowEpoch,
-                },
-                select: { id_prestasi: true },
-              });
+                })
+                .returning({ id_prestasi: T_Prestasi.id_prestasi });
+              if (!createdPrestasi) throw new Error('CREATE_PRESTASI_FAILED');
               idPrestasi = createdPrestasi.id_prestasi;
             }
 
-            await tx.t_Prestasi_Anggota.createMany({
-              data: prestasiPayload.anggota.map((member) => ({
-                id_prestasi: idPrestasi,
-                id_perisai: member.id_perisai,
-                nama_anggota: member.nama_anggota,
-                peran: member.peran,
-                created_at: nowEpoch,
-              })),
-            });
+            if (prestasiPayload.anggota.length > 0) {
+              await tx.insert(T_Prestasi_Anggota).values(
+                prestasiPayload.anggota.map((member) => ({
+                  id_prestasi: idPrestasi,
+                  id_perisai: member.id_perisai,
+                  nama_anggota: member.nama_anggota,
+                  peran: member.peran,
+                  created_at: nowEpoch,
+                })),
+              );
+            }
           }
         }
 
@@ -430,36 +485,40 @@ export async function verifyStage(
   }
 
   try {
-    await db.$transaction(async (tx) => {
-      const claimed = await tx.t_Partisipasi_Tahap.updateMany({
-        where: {
-          id_tahap: stage.id_tahap,
-          status_verifikasi: stage.status_verifikasi,
-        },
-        data: {
+    await db.transaction(async (tx) => {
+      const claimed = await tx
+        .update(T_Partisipasi_Tahap)
+        .set({
           status_verifikasi: 'ditolak',
           updated_at: nowEpoch,
-        },
-      });
-      if (claimed.count !== 1) {
+        })
+        .where(
+          and(
+            eq(T_Partisipasi_Tahap.id_tahap, stage.id_tahap),
+            eq(T_Partisipasi_Tahap.status_verifikasi, stage.status_verifikasi),
+          ),
+        )
+        .returning({ id_tahap: T_Partisipasi_Tahap.id_tahap });
+      if (claimed.length !== 1) {
         throw new Error('STALE_VERIFICATION');
       }
 
-      const bonusOnThisStage = await tx.t_Poin_Lomba.findFirst({
-        where: {
-          id_tahap: stage.id_tahap,
-          jenis_poin: 'bonus_ketua_tim',
-        },
-        select: { id_perisai: true, keterangan: true },
-      });
+      const [bonusOnThisStage] = await tx
+        .select({ id_perisai: T_Poin_Lomba.id_perisai, keterangan: T_Poin_Lomba.keterangan })
+        .from(T_Poin_Lomba)
+        .where(
+          and(
+            eq(T_Poin_Lomba.id_tahap, stage.id_tahap),
+            eq(T_Poin_Lomba.jenis_poin, 'bonus_ketua_tim'),
+          ),
+        )
+        .limit(1);
 
-      await tx.t_Poin_Lomba.deleteMany({
-        where: { id_tahap: stage.id_tahap },
-      });
+      await tx.delete(T_Poin_Lomba).where(eq(T_Poin_Lomba.id_tahap, stage.id_tahap));
 
-      await tx.t_Partisipasi_Tahap.update({
-        where: { id_tahap: stage.id_tahap },
-        data: {
+      await tx
+        .update(T_Partisipasi_Tahap)
+        .set({
           status_verifikasi: 'ditolak',
           catatan_verifikasi: data.catatan_verifikasi,
           id_capaian: null,
@@ -467,10 +526,10 @@ export async function verifyStage(
           diverifikasi_oleh: session.idPerisai,
           diverifikasi_pada: nowEpoch,
           updated_at: nowEpoch,
-        },
-      });
+        })
+        .where(eq(T_Partisipasi_Tahap.id_tahap, stage.id_tahap));
 
-      const updatedStages = partisipasi.T_Partisipasi_Tahap.map((s) =>
+      const updatedStages = allStages.map((s) =>
         s.id_tahap === stage.id_tahap ? { ...s, status_verifikasi: 'ditolak' } : s,
       );
       const otherVerifiedStage = updatedStages.find(
@@ -479,41 +538,39 @@ export async function verifyStage(
 
       // Jika bonus ketua tim menempel di tahap ini tapi masih ada tahap lain yang terverifikasi, pindahkan ke tahap itu
       if (bonusOnThisStage && otherVerifiedStage) {
-        await tx.t_Poin_Lomba.create({
-          data: {
-            id_perisai: bonusOnThisStage.id_perisai,
-            id_periode: partisipasi.id_periode,
-            id_partisipasi: partisipasi.id_partisipasi,
-            id_tahap: otherVerifiedStage.id_tahap,
-            id_capaian: null,
-            jenis_poin: 'bonus_ketua_tim',
-            poin_didapat: BONUS_KETUA_TIM_POIN,
-            keterangan: bonusOnThisStage.keterangan,
-            dicatat_oleh: session.idPerisai,
-            created_at: nowEpoch,
-          },
+        await tx.insert(T_Poin_Lomba).values({
+          id_perisai: bonusOnThisStage.id_perisai,
+          id_periode: partisipasi.id_periode,
+          id_partisipasi: partisipasi.id_partisipasi,
+          id_tahap: otherVerifiedStage.id_tahap,
+          id_capaian: null,
+          jenis_poin: 'bonus_ketua_tim',
+          poin_didapat: BONUS_KETUA_TIM_POIN,
+          keterangan: bonusOnThisStage.keterangan,
+          dicatat_oleh: session.idPerisai,
+          created_at: nowEpoch,
         });
       }
 
       // Jika tahap pemenang ditolak/dicabut, hapus T_Prestasi terkait
       if (stageKey === 'pemenang') {
-        await tx.t_Prestasi.deleteMany({
-          where: { id_partisipasi: partisipasi.id_partisipasi },
-        });
+        await tx
+          .delete(T_Prestasi)
+          .where(eq(T_Prestasi.id_partisipasi, partisipasi.id_partisipasi));
       }
 
       const highest = computeHighestVerifiedStage(updatedStages);
-      await tx.t_Partisipasi_Lomba.update({
-        where: { id_partisipasi: partisipasi.id_partisipasi },
-        data: {
+      await tx
+        .update(T_Partisipasi_Lomba)
+        .set({
           tahap_tertinggi: highest,
           status_partisipasi:
             stageKey === 'pemenang' && partisipasi.status_partisipasi === 'selesai'
               ? 'berjalan'
               : partisipasi.status_partisipasi,
           updated_at: nowEpoch,
-        },
-      });
+        })
+        .where(eq(T_Partisipasi_Lomba.id_partisipasi, partisipasi.id_partisipasi));
 
       await enqueueVerificationNotifications({
         tx,

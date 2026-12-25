@@ -1,4 +1,22 @@
-import { getDb } from '@perisai/db';
+import {
+  asc,
+  desc,
+  eq,
+  getDb,
+  inArray,
+  M_Capaian_Lomba,
+  M_Departemen,
+  M_Kategori_Lomba,
+  M_Periode,
+  sql,
+  T_Kompetisi,
+  T_Media,
+  T_Partisipasi_Anggota,
+  T_Partisipasi_Berkas,
+  T_Partisipasi_Lomba,
+  T_Partisipasi_Tahap,
+  T_Poin_Lomba,
+} from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import type { SessionUser } from '@/lib/auth/session';
 import type { VerificationStatus } from '@/components/ui/status-badge';
@@ -36,7 +54,7 @@ export async function getReporterAutofillProfile(
   return cachedQuery(`profile:autofill:${idPerisai}:${activePeriodeId}`, 30_000, async () => {
     const db = getDb();
     // 1 kueri SQL LEFT JOIN menggantikan 6 kueri berurutan Prisma include
-    const rows = await db.$queryRaw<RawAutofillProfileRow[]>`
+    const rows = await db.all<RawAutofillProfileRow>(sql`
       SELECT
         m.id_perisai,
         m.nama_lengkap,
@@ -54,7 +72,7 @@ export async function getReporterAutofillProfile(
       LEFT JOIN M_Jabatan jb ON jb.id_jabatan = kp.id_jabatan
       WHERE m.id_perisai = ${idPerisai}
       LIMIT 1
-    `;
+    `);
     const row = rows[0];
     if (!row) return null;
 
@@ -98,7 +116,7 @@ interface RawSelectableOppRow {
 export function listSelectableOpportunities(): Promise<SelectableOpportunity[]> {
   return cachedQuery('opportunities:selectable', 30_000, async () => {
     const db = getDb();
-    const rows = await db.$queryRaw<RawSelectableOppRow[]>`
+    const rows = await db.all<RawSelectableOppRow>(sql`
       SELECT
         c.id_kompetisi,
         c.slug,
@@ -114,7 +132,7 @@ export function listSelectableOpportunities(): Promise<SelectableOpportunity[]> 
       WHERE c.status = 'published'
       ORDER BY c.deadline_pendaftaran DESC, c.created_at DESC
       LIMIT 100
-    `;
+    `);
 
     return rows.map((r) => ({
       id_kompetisi: Number(r.id_kompetisi),
@@ -189,7 +207,7 @@ export async function listMyParticipations(params: {
 
   // 2 kueri SQL paralel (1 RTT) menggantikan 4-5 kueri nested Prisma include
   const [countRows, rows] = await Promise.all([
-    db.$queryRaw<Array<{ cnt: number | bigint }>>`
+    db.all<{ cnt: number | bigint }>(sql`
       SELECT COUNT(*) AS cnt
       FROM T_Partisipasi_Lomba p
       WHERE p.id_pelapor = ${params.idPerisai}
@@ -197,8 +215,8 @@ export async function listMyParticipations(params: {
            SELECT 1 FROM T_Partisipasi_Anggota pa
            WHERE pa.id_partisipasi = p.id_partisipasi AND pa.id_perisai = ${params.idPerisai}
          )
-    `,
-    db.$queryRaw<RawMyParticipationRow[]>`
+    `),
+    db.all<RawMyParticipationRow>(sql`
       SELECT
         p.id_partisipasi,
         p.judul_kompetisi,
@@ -225,7 +243,7 @@ export async function listMyParticipations(params: {
          )
       ORDER BY p.updated_at DESC, p.id_partisipasi DESC
       LIMIT ${pageSize} OFFSET ${offset}
-    `,
+    `),
   ]);
 
   const total = Number(countRows[0]?.cnt ?? 0);
@@ -256,51 +274,49 @@ export async function getParticipationDetailForUser(
   session: SessionUser,
 ) {
   const db = getDb();
-  const row = await db.t_Partisipasi_Lomba.findUnique({
-    where: { id_partisipasi: idPartisipasi },
-    include: {
-      M_Periode: { select: { nama_periode: true } },
-      M_Departemen: { select: { nama_departemen: true } },
-      M_Kategori_Lomba: { select: { nama_kategori: true } },
-      T_Kompetisi: { select: { id_kompetisi: true, slug: true, nama_kompetisi: true } },
-      T_Partisipasi_Anggota: {
-        orderBy: [{ peran: 'desc' }, { id_partisipasi_anggota: 'asc' }],
-      },
-      T_Partisipasi_Tahap: {
-        include: {
-          M_Capaian_Lomba: { select: { kode: true, nama: true, poin: true, sop_ref: true } },
-          T_Partisipasi_Berkas: {
-            orderBy: [{ jenis_berkas: 'asc' }, { urutan: 'asc' }],
-            include: {
-              T_Media: {
-                select: {
-                  id_media: true,
-                  nama_berkas: true,
-                  url: true,
-                  tipe_mime: true,
-                  ukuran_byte: true,
-                },
-              },
-            },
-          },
-          T_Poin_Lomba: {
-            select: {
-              id_perisai: true,
-              jenis_poin: true,
-              poin_didapat: true,
-              keterangan: true,
-            },
-          },
-        },
-      },
-    },
-  });
+  const [baseRows, anggotaRows, tahapRows] = await Promise.all([
+    db
+      .select({
+        partisipasi: T_Partisipasi_Lomba,
+        periode_nama: M_Periode.nama_periode,
+        departemen_nama: M_Departemen.nama_departemen,
+        kategori_nama: M_Kategori_Lomba.nama_kategori,
+        kompetisi_id: T_Kompetisi.id_kompetisi,
+        kompetisi_slug: T_Kompetisi.slug,
+        kompetisi_nama: T_Kompetisi.nama_kompetisi,
+      })
+      .from(T_Partisipasi_Lomba)
+      .innerJoin(M_Periode, eq(M_Periode.id_periode, T_Partisipasi_Lomba.id_periode))
+      .leftJoin(M_Departemen, eq(M_Departemen.id_departemen, T_Partisipasi_Lomba.id_departemen))
+      .leftJoin(M_Kategori_Lomba, eq(M_Kategori_Lomba.id_kategori, T_Partisipasi_Lomba.id_kategori))
+      .leftJoin(T_Kompetisi, eq(T_Kompetisi.id_kompetisi, T_Partisipasi_Lomba.id_kompetisi))
+      .where(eq(T_Partisipasi_Lomba.id_partisipasi, idPartisipasi))
+      .limit(1),
+    db
+      .select()
+      .from(T_Partisipasi_Anggota)
+      .where(eq(T_Partisipasi_Anggota.id_partisipasi, idPartisipasi))
+      .orderBy(desc(T_Partisipasi_Anggota.peran), asc(T_Partisipasi_Anggota.id_partisipasi_anggota)),
+    db
+      .select({
+        tahap: T_Partisipasi_Tahap,
+        cap_kode: M_Capaian_Lomba.kode,
+        cap_nama: M_Capaian_Lomba.nama,
+        cap_poin: M_Capaian_Lomba.poin,
+        cap_sop_ref: M_Capaian_Lomba.sop_ref,
+      })
+      .from(T_Partisipasi_Tahap)
+      .leftJoin(M_Capaian_Lomba, eq(M_Capaian_Lomba.id_capaian, T_Partisipasi_Tahap.id_capaian))
+      .where(eq(T_Partisipasi_Tahap.id_partisipasi, idPartisipasi)),
+  ]);
 
-  if (!row) return null;
+  const base = baseRows[0];
+  if (!base) return null;
 
+  const row = base.partisipasi;
   const isMember =
     row.id_pelapor === session.idPerisai ||
-    row.T_Partisipasi_Anggota.some((a) => a.id_perisai === session.idPerisai);
+    anggotaRows.some((a) => a.id_perisai === session.idPerisai);
   const canReadAll =
     session.isKompresAdmin || hasPermission(session.permissions, 'kompres:read_all');
 
@@ -308,7 +324,96 @@ export async function getParticipationDetailForUser(
     return null;
   }
 
-  const orderedStages = [...row.T_Partisipasi_Tahap].sort(
+  const tahapIds = tahapRows.map((t) => t.tahap.id_tahap);
+  const [berkasRows, poinRows] =
+    tahapIds.length > 0
+      ? await Promise.all([
+          db
+            .select({
+              berkas: T_Partisipasi_Berkas,
+              media_id: T_Media.id_media,
+              media_nama: T_Media.nama_berkas,
+              media_url: T_Media.url,
+              media_mime: T_Media.tipe_mime,
+              media_size: T_Media.ukuran_byte,
+            })
+            .from(T_Partisipasi_Berkas)
+            .innerJoin(T_Media, eq(T_Media.id_media, T_Partisipasi_Berkas.id_media))
+            .where(inArray(T_Partisipasi_Berkas.id_tahap, tahapIds))
+            .orderBy(asc(T_Partisipasi_Berkas.jenis_berkas), asc(T_Partisipasi_Berkas.urutan)),
+          db
+            .select({
+              id_tahap: T_Poin_Lomba.id_tahap,
+              id_perisai: T_Poin_Lomba.id_perisai,
+              jenis_poin: T_Poin_Lomba.jenis_poin,
+              poin_didapat: T_Poin_Lomba.poin_didapat,
+              keterangan: T_Poin_Lomba.keterangan,
+            })
+            .from(T_Poin_Lomba)
+            .where(inArray(T_Poin_Lomba.id_tahap, tahapIds)),
+        ])
+      : [[], []];
+
+  const berkasByTahap = new Map<
+    number,
+    Array<
+      typeof T_Partisipasi_Berkas.$inferSelect & {
+        T_Media: {
+          id_media: string;
+          nama_berkas: string;
+          url: string;
+          tipe_mime: string;
+          ukuran_byte: number;
+        };
+      }
+    >
+  >();
+  for (const b of berkasRows) {
+    const list = berkasByTahap.get(b.berkas.id_tahap) ?? [];
+    list.push({
+      ...b.berkas,
+      T_Media: {
+        id_media: b.media_id,
+        nama_berkas: b.media_nama,
+        url: b.media_url,
+        tipe_mime: b.media_mime,
+        ukuran_byte: b.media_size,
+      },
+    });
+    berkasByTahap.set(b.berkas.id_tahap, list);
+  }
+
+  const poinByTahap = new Map<
+    number,
+    Array<{ id_perisai: string; jenis_poin: string; poin_didapat: number; keterangan: string }>
+  >();
+  for (const p of poinRows) {
+    const list = poinByTahap.get(p.id_tahap) ?? [];
+    list.push({
+      id_perisai: p.id_perisai,
+      jenis_poin: p.jenis_poin,
+      poin_didapat: p.poin_didapat,
+      keterangan: p.keterangan,
+    });
+    poinByTahap.set(p.id_tahap, list);
+  }
+
+  const enrichedStages = tahapRows.map((t) => ({
+    ...t.tahap,
+    M_Capaian_Lomba:
+      t.cap_kode !== null && t.cap_nama !== null && t.cap_sop_ref !== null
+        ? {
+            kode: t.cap_kode,
+            nama: t.cap_nama,
+            poin: t.cap_poin,
+            sop_ref: t.cap_sop_ref,
+          }
+        : null,
+    T_Partisipasi_Berkas: berkasByTahap.get(t.tahap.id_tahap) ?? [],
+    T_Poin_Lomba: poinByTahap.get(t.tahap.id_tahap) ?? [],
+  }));
+
+  const orderedStages = [...enrichedStages].sort(
     (a, b) =>
       (STAGE_RANK[a.tahap as ParticipationStage] ?? 0) -
       (STAGE_RANK[b.tahap as ParticipationStage] ?? 0),
@@ -316,8 +421,21 @@ export async function getParticipationDetailForUser(
 
   return {
     ...row,
+    M_Periode: { nama_periode: base.periode_nama },
+    M_Departemen: base.departemen_nama ? { nama_departemen: base.departemen_nama } : null,
+    M_Kategori_Lomba: base.kategori_nama ? { nama_kategori: base.kategori_nama } : null,
+    T_Kompetisi:
+      base.kompetisi_id !== null && base.kompetisi_slug !== null && base.kompetisi_nama !== null
+        ? {
+            id_kompetisi: base.kompetisi_id,
+            slug: base.kompetisi_slug,
+            nama_kompetisi: base.kompetisi_nama,
+          }
+        : null,
+    T_Partisipasi_Anggota: anggotaRows,
+    T_Partisipasi_Tahap: enrichedStages,
     isMember,
-    kategoriLabel: row.M_Kategori_Lomba?.nama_kategori ?? row.kategori_lain ?? 'Lainnya',
+    kategoriLabel: base.kategori_nama ?? row.kategori_lain ?? 'Lainnya',
     stages: orderedStages,
   };
 }

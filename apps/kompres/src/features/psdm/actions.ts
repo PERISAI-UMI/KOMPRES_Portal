@@ -1,13 +1,29 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb, type Prisma } from '@perisai/db';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getDb,
+  inArray,
+  isNull,
+  M_Anggota,
+  T_Partisipasi_Anggota,
+  T_Partisipasi_Lomba,
+  T_Partisipasi_Tahap,
+  T_Poin_Lomba,
+} from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { STAGE_SHORT_LABELS, type ParticipationStage } from '@/features/partisipasi/schema';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession } from '@/lib/auth/session';
 import { invalidatePointsCache } from '@/lib/master-cache';
-import { insertNotificationsIgnoreDuplicates } from '@/features/notifikasi/outbox';
+import {
+  insertNotificationsIgnoreDuplicates,
+  type NotificationOutboxInput,
+} from '@/features/notifikasi/outbox';
 import { buildPsdmPointsPlan, setCustomPointsSchema, type SetCustomPointsInput } from './schema';
 
 export type PsdmActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
@@ -42,24 +58,33 @@ export async function setCustomPoints(
   const { id_tahap, poin, alasan } = parsed.data;
   const db = getDb();
 
-  const stage = await db.t_Partisipasi_Tahap.findUnique({
-    where: { id_tahap },
-    include: {
-      T_Partisipasi_Lomba: {
-        include: {
-          T_Partisipasi_Anggota: {
-            orderBy: [{ peran: 'desc' }, { id_partisipasi_anggota: 'asc' }],
-          },
-        },
-      },
-    },
-  });
+  const [stageRow] = await db
+    .select({
+      id_tahap: T_Partisipasi_Tahap.id_tahap,
+      tahap: T_Partisipasi_Tahap.tahap,
+      status_verifikasi: T_Partisipasi_Tahap.status_verifikasi,
+      status_poin: T_Partisipasi_Tahap.status_poin,
+      id_capaian: T_Partisipasi_Tahap.id_capaian,
+      id_partisipasi: T_Partisipasi_Lomba.id_partisipasi,
+      id_periode: T_Partisipasi_Lomba.id_periode,
+      judul_kompetisi: T_Partisipasi_Lomba.judul_kompetisi,
+    })
+    .from(T_Partisipasi_Tahap)
+    .innerJoin(
+      T_Partisipasi_Lomba,
+      eq(T_Partisipasi_Lomba.id_partisipasi, T_Partisipasi_Tahap.id_partisipasi),
+    )
+    .where(eq(T_Partisipasi_Tahap.id_tahap, id_tahap))
+    .limit(1);
 
-  if (!stage) {
+  if (!stageRow) {
     return { ok: false, error: 'Tahap lomba yang dipilih tidak ditemukan.' };
   }
 
-  if (stage.status_verifikasi !== 'terverifikasi' || stage.status_poin !== 'menunggu_penetapan') {
+  if (
+    stageRow.status_verifikasi !== 'terverifikasi' ||
+    stageRow.status_poin !== 'menunggu_penetapan'
+  ) {
     return {
       ok: false,
       error:
@@ -67,15 +92,24 @@ export async function setCustomPoints(
     };
   }
 
-  const partisipasi = stage.T_Partisipasi_Lomba;
-  const stageKey = stage.tahap as ParticipationStage;
+  const anggotaTim = await db
+    .select({
+      id_perisai: T_Partisipasi_Anggota.id_perisai,
+      nama_anggota: T_Partisipasi_Anggota.nama_anggota,
+      peran: T_Partisipasi_Anggota.peran,
+    })
+    .from(T_Partisipasi_Anggota)
+    .where(eq(T_Partisipasi_Anggota.id_partisipasi, stageRow.id_partisipasi))
+    .orderBy(desc(T_Partisipasi_Anggota.peran), asc(T_Partisipasi_Anggota.id_partisipasi_anggota));
+
+  const stageKey = stageRow.tahap as ParticipationStage;
   const nowEpoch = Math.floor(Date.now() / 1000);
 
   const plan = buildPsdmPointsPlan({
     poin,
     alasan,
-    judulKompetisi: partisipasi.judul_kompetisi,
-    members: partisipasi.T_Partisipasi_Anggota.map((m) => ({
+    judulKompetisi: stageRow.judul_kompetisi,
+    members: anggotaTim.map((m) => ({
       id_perisai: m.id_perisai,
       nama_anggota: m.nama_anggota,
       peran: m.peran,
@@ -83,67 +117,72 @@ export async function setCustomPoints(
   });
 
   try {
-    await db.$transaction(async (tx) => {
+    await db.transaction(async (tx) => {
       // CAS guard: hanya satu request yang boleh mengambil tahap ini.
-      // Pemeriksaan di luar transaksi tetap dipakai untuk UX, tetapi bukan
-      // pengaman concurrency karena dua request dapat membaca status yang sama.
-      const claimed = await tx.t_Partisipasi_Tahap.updateMany({
-        where: {
-          id_tahap: stage.id_tahap,
-          status_verifikasi: 'terverifikasi',
-          status_poin: 'menunggu_penetapan',
-        },
-        data: { updated_at: nowEpoch },
-      });
-      if (claimed.count !== 1) {
+      const claimed = await tx
+        .update(T_Partisipasi_Tahap)
+        .set({ updated_at: nowEpoch })
+        .where(
+          and(
+            eq(T_Partisipasi_Tahap.id_tahap, stageRow.id_tahap),
+            eq(T_Partisipasi_Tahap.status_verifikasi, 'terverifikasi'),
+            eq(T_Partisipasi_Tahap.status_poin, 'menunggu_penetapan'),
+          ),
+        )
+        .returning({ id_tahap: T_Partisipasi_Tahap.id_tahap });
+      if (claimed.length !== 1) {
         throw new Error('POINTS_ALREADY_SETTLED');
       }
 
-      await tx.t_Poin_Lomba.createMany({
-        data: plan.entries.map((entry) => ({
-          id_perisai: entry.id_perisai,
-          id_periode: partisipasi.id_periode,
-          id_partisipasi: partisipasi.id_partisipasi,
-          id_tahap: stage.id_tahap,
-          id_capaian: stage.id_capaian,
-          jenis_poin: 'penetapan_psdm',
-          poin_didapat: entry.poin_didapat,
-          keterangan: entry.keterangan,
-          dicatat_oleh: session.idPerisai,
-          created_at: nowEpoch,
-        })),
-      });
+      if (plan.entries.length > 0) {
+        await tx.insert(T_Poin_Lomba).values(
+          plan.entries.map((entry) => ({
+            id_perisai: entry.id_perisai,
+            id_periode: stageRow.id_periode,
+            id_partisipasi: stageRow.id_partisipasi,
+            id_tahap: stageRow.id_tahap,
+            id_capaian: stageRow.id_capaian,
+            jenis_poin: 'penetapan_psdm',
+            poin_didapat: entry.poin_didapat,
+            keterangan: entry.keterangan,
+            dicatat_oleh: session.idPerisai,
+            created_at: nowEpoch,
+          })),
+        );
+      }
 
-      await tx.t_Partisipasi_Tahap.update({
-        where: { id_tahap: stage.id_tahap },
-        data: {
+      await tx
+        .update(T_Partisipasi_Tahap)
+        .set({
           status_poin: plan.status_poin,
           updated_at: nowEpoch,
-        },
-      });
+        })
+        .where(eq(T_Partisipasi_Tahap.id_tahap, stageRow.id_tahap));
 
       // Kirim notifikasi portal & outbox email ke anggota tim ber-PRN
       const prns = Array.from(
-        new Set(
-          partisipasi.T_Partisipasi_Anggota.map((m) => m.id_perisai).filter(
-            (v): v is string => v !== null,
-          ),
-        ),
+        new Set(anggotaTim.map((m) => m.id_perisai).filter((v): v is string => v !== null)),
       );
       if (prns.length > 0) {
-        const members = await tx.m_Anggota.findMany({
-          where: { id_perisai: { in: prns }, status: 'aktif', deleted_at: null },
-          select: { id_perisai: true, email: true },
-        });
+        const members = await tx
+          .select({ id_perisai: M_Anggota.id_perisai, email: M_Anggota.email })
+          .from(M_Anggota)
+          .where(
+            and(
+              inArray(M_Anggota.id_perisai, prns),
+              eq(M_Anggota.status, 'aktif'),
+              isNull(M_Anggota.deleted_at),
+            ),
+          );
 
-        const dedupKey = `psdm-poin:${stage.id_tahap}`;
-        const judul = `Poin ditetapkan PSDM: ${partisipasi.judul_kompetisi}`;
+        const dedupKey = `psdm-poin:${stageRow.id_tahap}`;
+        const judul = `Poin ditetapkan PSDM: ${stageRow.judul_kompetisi}`;
         const isi =
           poin > 0
-            ? `PSDM menetapkan +${poin} poin untuk tahap ${STAGE_SHORT_LABELS[stageKey]} pada "${partisipasi.judul_kompetisi}" dengan catatan: ${alasan}.`
-            : `PSDM menetapkan 0 poin untuk tahap ${STAGE_SHORT_LABELS[stageKey]} pada "${partisipasi.judul_kompetisi}" dengan catatan: ${alasan}.`;
+            ? `PSDM menetapkan +${poin} poin untuk tahap ${STAGE_SHORT_LABELS[stageKey]} pada "${stageRow.judul_kompetisi}" dengan catatan: ${alasan}.`
+            : `PSDM menetapkan 0 poin untuk tahap ${STAGE_SHORT_LABELS[stageKey]} pada "${stageRow.judul_kompetisi}" dengan catatan: ${alasan}.`;
 
-        const notificationRows: Prisma.T_NotifikasiCreateManyInput[] = [];
+        const notificationRows: NotificationOutboxInput[] = [];
         for (const m of members) {
           notificationRows.push({
             id_perisai: m.id_perisai,
@@ -152,7 +191,7 @@ export async function setCustomPoints(
             jenis: 'penetapan_poin_psdm',
             judul,
             isi,
-            tautan: `/lomba-saya/${partisipasi.id_partisipasi}`,
+            tautan: `/lomba-saya/${stageRow.id_partisipasi}`,
             prioritas: 1,
             status: 'terkirim',
             jadwal_kirim: nowEpoch,
@@ -170,7 +209,7 @@ export async function setCustomPoints(
               jenis: 'penetapan_poin_psdm',
               judul,
               isi,
-              tautan: `/lomba-saya/${partisipasi.id_partisipasi}`,
+              tautan: `/lomba-saya/${stageRow.id_partisipasi}`,
               prioritas: 1,
               status: 'antre',
               jadwal_kirim: nowEpoch,
@@ -188,8 +227,8 @@ export async function setCustomPoints(
         session,
         aksi: 'SET_CUSTOM_POINTS',
         entitas: 'tahap',
-        idEntitas: stage.id_tahap,
-        dataLama: { status_poin: stage.status_poin },
+        idEntitas: stageRow.id_tahap,
+        dataLama: { status_poin: stageRow.status_poin },
         dataBaru: {
           status_poin: plan.status_poin,
           poin_per_anggota: poin,
@@ -213,11 +252,11 @@ export async function setCustomPoints(
   revalidatePath('/');
   revalidatePath('/poin');
   revalidatePath('/lomba-saya');
-  revalidatePath(`/lomba-saya/${partisipasi.id_partisipasi}`);
+  revalidatePath(`/lomba-saya/${stageRow.id_partisipasi}`);
   revalidatePath('/psdm/penetapan-poin');
 
   return {
     ok: true,
-    data: { id_tahap: stage.id_tahap, recipientsCount: plan.entries.length },
+    data: { id_tahap: stageRow.id_tahap, recipientsCount: plan.entries.length },
   };
 }

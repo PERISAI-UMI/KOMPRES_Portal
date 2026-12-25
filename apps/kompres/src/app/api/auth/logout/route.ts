@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { APP_SCOPE, getSessionCookieOptions } from '@perisai/auth';
-import { getDb } from '@perisai/db';
+import { and, eq, getDb, T_Sesi } from '@perisai/db';
 import { getSessionCookieName, invalidateSessionCache } from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
@@ -14,12 +14,7 @@ export async function POST() {
   if (token) {
     invalidateSessionCache(token);
     const db = getDb();
-    await db.t_Sesi.deleteMany({
-      where: {
-        token,
-        app_scope: APP_SCOPE,
-      },
-    });
+    await db.delete(T_Sesi).where(and(eq(T_Sesi.token, token), eq(T_Sesi.app_scope, APP_SCOPE)));
   }
 
   const response = NextResponse.json({ ok: true });

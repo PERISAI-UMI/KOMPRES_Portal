@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb } from '@perisai/db';
+import { and, eq, getDb, isNull, M_Anggota, T_PJ_Kompres } from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
@@ -41,18 +41,26 @@ export async function savePjAssignment(
 
   const data = parsed.data;
   const db = getDb();
-  const member = await db.m_Anggota.findFirst({
-    where: { id_perisai: data.id_perisai, status: 'aktif', deleted_at: null },
-    select: { id_perisai: true, nama_lengkap: true },
-  });
+  const [member] = await db
+    .select({ id_perisai: M_Anggota.id_perisai, nama_lengkap: M_Anggota.nama_lengkap })
+    .from(M_Anggota)
+    .where(
+      and(
+        eq(M_Anggota.id_perisai, data.id_perisai),
+        eq(M_Anggota.status, 'aktif'),
+        isNull(M_Anggota.deleted_at),
+      ),
+    )
+    .limit(1);
   if (!member) {
     return { ok: false, error: 'Pengurus yang dipilih tidak ditemukan atau tidak aktif.' };
   }
 
   const nowEpoch = Math.floor(Date.now() / 1000);
-  const created = await db.$transaction(async (tx) => {
-    const row = await tx.t_PJ_Kompres.create({
-      data: {
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(T_PJ_Kompres)
+      .values({
         id_periode: periode.id_periode,
         id_perisai: member.id_perisai,
         id_departemen: data.target_type === 'departemen' ? data.id_departemen : null,
@@ -61,8 +69,10 @@ export async function savePjAssignment(
         ditetapkan_oleh: session.idPerisai,
         created_at: nowEpoch,
         updated_at: nowEpoch,
-      },
-    });
+      })
+      .returning();
+
+    if (!row) throw new Error('CREATE_FAILED');
 
     await writeAuditLog({
       db: tx,
@@ -101,13 +111,17 @@ export async function deletePjAssignment(idPj: number): Promise<ActionResult<{ i
   }
 
   const db = getDb();
-  const existing = await db.t_PJ_Kompres.findUnique({ where: { id_pj: idPj } });
+  const [existing] = await db
+    .select()
+    .from(T_PJ_Kompres)
+    .where(eq(T_PJ_Kompres.id_pj, idPj))
+    .limit(1);
   if (!existing) {
     return { ok: false, error: 'Penugasan PJ tidak ditemukan.' };
   }
 
-  await db.$transaction(async (tx) => {
-    await tx.t_PJ_Kompres.delete({ where: { id_pj: idPj } });
+  await db.transaction(async (tx) => {
+    await tx.delete(T_PJ_Kompres).where(eq(T_PJ_Kompres.id_pj, idPj));
     await writeAuditLog({
       db: tx,
       session,

@@ -1,4 +1,4 @@
-import { getDb } from '@perisai/db';
+import { getDb, sql } from '@perisai/db';
 import { getActivePeriodCached } from '@/lib/master-cache';
 import {
   computeMonevIndicator,
@@ -49,7 +49,7 @@ export async function getMemberTreatmentBanner(
   if (!periode) return null;
 
   const db = getDb();
-  const rows = await db.$queryRaw<RawTreatmentBannerRow[]>`
+  const rows = await db.all<RawTreatmentBannerRow>(sql`
     SELECT
       r.id_rapor,
       r.id_sesi,
@@ -71,7 +71,7 @@ export async function getMemberTreatmentBanner(
       CASE r.hasil WHEN 'dalam_treatment' THEN 0 ELSE 1 END ASC,
       r.created_at DESC
     LIMIT 1
-  `;
+  `);
 
   const row = rows[0];
   if (!row) return null;
@@ -156,7 +156,7 @@ export async function getMemberMonevPageData(idPerisai: string) {
 
   const db = getDb();
   const [countRows, openSessions, teamRows, responseRows, treatmentBanner] = await Promise.all([
-    db.$queryRaw<Array<{ cnt: number | bigint }>>`
+    db.all<{ cnt: number | bigint }>(sql`
       SELECT COUNT(DISTINCT p.id_partisipasi) AS cnt
       FROM T_Partisipasi_Lomba p
       WHERE p.id_periode = ${periode.id_periode}
@@ -168,8 +168,8 @@ export async function getMemberMonevPageData(idPerisai: string) {
             WHERE pa.id_partisipasi = p.id_partisipasi AND pa.id_perisai = ${idPerisai}
           )
         )
-    `,
-    db.$queryRaw<RawSessionRow[]>`
+    `),
+    db.all<RawSessionRow>(sql`
       SELECT
         id_sesi, id_periode, nomor_monev, judul, tanggal_mulai, tanggal_selesai,
         tenggat_isi, tenggat_treatment_hari, batas_merah_maks, batas_kuning_maks,
@@ -178,8 +178,8 @@ export async function getMemberMonevPageData(idPerisai: string) {
       WHERE id_periode = ${periode.id_periode} AND status = 'dibuka'
       ORDER BY nomor_monev DESC
       LIMIT 1
-    `,
-    db.$queryRaw<RawMemberTeamCompRow[]>`
+    `),
+    db.all<RawMemberTeamCompRow>(sql`
       SELECT p.id_partisipasi, p.judul_kompetisi, p.tingkat, p.status_partisipasi
       FROM T_Partisipasi_Lomba p
       WHERE p.id_periode = ${periode.id_periode}
@@ -193,8 +193,8 @@ export async function getMemberMonevPageData(idPerisai: string) {
           )
         )
       ORDER BY p.created_at DESC
-    `,
-    db.$queryRaw<RawMemberResponseRow[]>`
+    `),
+    db.all<RawMemberResponseRow>(sql`
       SELECT
         r.id_respons,
         r.id_sesi,
@@ -211,7 +211,7 @@ export async function getMemberMonevPageData(idPerisai: string) {
       JOIN T_Monev_Sesi s ON s.id_sesi = r.id_sesi
       WHERE r.id_perisai = ${idPerisai} AND s.id_periode = ${periode.id_periode}
       ORDER BY s.nomor_monev DESC, r.dikirim_pada DESC
-    `,
+    `),
     getMemberTreatmentBanner(idPerisai),
   ]);
 
@@ -316,7 +316,7 @@ export async function getAdminMonevDashboardData(selectedSessionId?: number) {
   }
 
   const db = getDb();
-  const sessionRows = await db.$queryRaw<RawAdminSessionRow[]>`
+  const sessionRows = await db.all<RawAdminSessionRow>(sql`
     SELECT
       s.id_sesi,
       s.id_periode,
@@ -339,7 +339,7 @@ export async function getAdminMonevDashboardData(selectedSessionId?: number) {
     FROM T_Monev_Sesi s
     WHERE s.id_periode = ${periode.id_periode}
     ORDER BY s.nomor_monev DESC
-  `;
+  `);
 
   const sessions = sessionRows.map((s) => ({
     id_sesi: Number(s.id_sesi),
@@ -368,7 +368,7 @@ export async function getAdminMonevDashboardData(selectedSessionId?: number) {
 
   const activeSessionId = selectedSession?.id_sesi ?? -1;
 
-  const memberRows = await db.$queryRaw<RawAdminMemberStatusRow[]>`
+  const memberRows = await db.all<RawAdminMemberStatusRow>(sql`
     SELECT
       m.id_perisai,
       m.nama_lengkap,
@@ -411,7 +411,7 @@ export async function getAdminMonevDashboardData(selectedSessionId?: number) {
       CASE WHEN r.id_respons IS NULL THEN 0 ELSE 1 END ASC,
       jumlah_lomba ASC,
       m.nama_lengkap ASC
-  `;
+  `);
 
   let sudahIsi = 0;
   let merah = 0;
@@ -497,13 +497,13 @@ export async function getAdminRaporMerahData(filterHasil?: TreatmentHasil) {
 
   const db = getDb();
   const [sessionsRaw, raporRows] = await Promise.all([
-    db.$queryRaw<Array<{ id_sesi: number | bigint; nomor_monev: number | bigint; judul: string; status: string }>>`
+    db.all<{ id_sesi: number | bigint; nomor_monev: number | bigint; judul: string; status: string }>(sql`
       SELECT id_sesi, nomor_monev, judul, status
       FROM T_Monev_Sesi
       WHERE id_periode = ${periode.id_periode}
       ORDER BY nomor_monev DESC
-    `,
-    db.$queryRaw<RawAdminRaporRow[]>`
+    `),
+    db.all<RawAdminRaporRow>(sql`
       SELECT
         r.id_rapor,
         r.id_sesi,
@@ -541,7 +541,7 @@ export async function getAdminRaporMerahData(filterHasil?: TreatmentHasil) {
           ELSE 2
         END ASC,
         r.tenggat_treatment ASC
-    `,
+    `),
   ]);
 
   const nowEpoch = Math.floor(Date.now() / 1000);

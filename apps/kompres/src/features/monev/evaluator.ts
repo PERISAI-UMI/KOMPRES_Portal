@@ -1,4 +1,4 @@
-import { getDb } from '@perisai/db';
+import { and, eq, getDb, sql, T_Monev_Rapor } from '@perisai/db';
 import { invalidateCacheByPrefix } from '@/lib/cache';
 import { evaluateTreatmentOutcome } from './schema';
 
@@ -52,7 +52,7 @@ export async function syncActiveTreatments(options?: {
     const nowEpoch = Math.floor(Date.now() / 1000);
 
     const rows = targetPrn
-      ? await db.$queryRaw<ActiveRaporRow[]>`
+      ? await db.all<ActiveRaporRow>(sql`
           SELECT
             r.id_rapor,
             r.id_sesi,
@@ -90,8 +90,8 @@ export async function syncActiveTreatments(options?: {
             ) AS lomba_baru_sejak_treatment
           FROM T_Monev_Rapor r
           WHERE r.hasil = 'dalam_treatment' AND r.id_perisai = ${targetPrn}
-        `
-      : await db.$queryRaw<ActiveRaporRow[]>`
+        `)
+      : await db.all<ActiveRaporRow>(sql`
           SELECT
             r.id_rapor,
             r.id_sesi,
@@ -129,7 +129,7 @@ export async function syncActiveTreatments(options?: {
             ) AS lomba_baru_sejak_treatment
           FROM T_Monev_Rapor r
           WHERE r.hasil = 'dalam_treatment'
-        `;
+        `);
 
     let passed = 0;
     let sanctioned = 0;
@@ -150,36 +150,37 @@ export async function syncActiveTreatments(options?: {
       });
 
       if (outcome.hasil === 'lulus_treatment') {
-        const updated = await db.$executeRaw`
-          UPDATE T_Monev_Rapor
-          SET
-            hasil = 'lulus_treatment',
-            jumlah_lomba_terakhir = ${jumlahTerakhir},
-            poin_sanksi = 0,
-            diselesaikan_pada = ${nowEpoch},
-            updated_at = ${nowEpoch}
-          WHERE id_rapor = ${idRapor} AND hasil = 'dalam_treatment'
-        `;
-        if (Number(updated) === 1) passed++;
+        const updated = await db
+          .update(T_Monev_Rapor)
+          .set({
+            hasil: 'lulus_treatment',
+            jumlah_lomba_terakhir: jumlahTerakhir,
+            poin_sanksi: 0,
+            diselesaikan_pada: nowEpoch,
+            updated_at: nowEpoch,
+          })
+          .where(and(eq(T_Monev_Rapor.id_rapor, idRapor), eq(T_Monev_Rapor.hasil, 'dalam_treatment')))
+          .returning({ id_rapor: T_Monev_Rapor.id_rapor });
+        if (updated.length === 1) passed++;
       } else if (outcome.hasil === 'gagal_treatment') {
-        const updated = await db.$executeRaw`
-          UPDATE T_Monev_Rapor
-          SET
-            hasil = 'gagal_treatment',
-            jumlah_lomba_terakhir = ${jumlahTerakhir},
-            poin_sanksi = ${outcome.poinSanksi},
-            sanksi_diterapkan_pada = ${nowEpoch},
-            diselesaikan_pada = ${nowEpoch},
-            updated_at = ${nowEpoch}
-          WHERE id_rapor = ${idRapor} AND hasil = 'dalam_treatment'
-        `;
-        if (Number(updated) === 1) sanctioned++;
+        const updated = await db
+          .update(T_Monev_Rapor)
+          .set({
+            hasil: 'gagal_treatment',
+            jumlah_lomba_terakhir: jumlahTerakhir,
+            poin_sanksi: outcome.poinSanksi,
+            sanksi_diterapkan_pada: nowEpoch,
+            diselesaikan_pada: nowEpoch,
+            updated_at: nowEpoch,
+          })
+          .where(and(eq(T_Monev_Rapor.id_rapor, idRapor), eq(T_Monev_Rapor.hasil, 'dalam_treatment')))
+          .returning({ id_rapor: T_Monev_Rapor.id_rapor });
+        if (updated.length === 1) sanctioned++;
       } else if (jumlahTerakhir !== jumlahAwal) {
-        await db.$executeRaw`
-          UPDATE T_Monev_Rapor
-          SET jumlah_lomba_terakhir = ${jumlahTerakhir}, updated_at = ${nowEpoch}
-          WHERE id_rapor = ${idRapor}
-        `;
+        await db
+          .update(T_Monev_Rapor)
+          .set({ jumlah_lomba_terakhir: jumlahTerakhir, updated_at: nowEpoch })
+          .where(eq(T_Monev_Rapor.id_rapor, idRapor));
       }
     }
 

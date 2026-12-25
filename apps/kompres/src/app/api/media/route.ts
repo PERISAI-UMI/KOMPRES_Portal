@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { getDb } from '@perisai/db';
+import { getDb, T_Media } from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { checkRateLimitAsync } from '@/lib/auth/rate-limit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
@@ -129,8 +129,9 @@ export async function POST(request: Request) {
 
   const db = getDb();
   try {
-    const created = await db.t_Media.create({
-      data: {
+    const [created] = await db
+      .insert(T_Media)
+      .values({
         id_media: idMedia,
         nama_berkas: validation.safeName,
         kunci_penyimpanan: key,
@@ -141,17 +142,16 @@ export async function POST(request: Request) {
         tinggi,
         alt_text: altText,
         diunggah_oleh: session.idPerisai,
-      },
-      select: {
-        id_media: true,
-        nama_berkas: true,
-        url: true,
-        tipe_mime: true,
-        ukuran_byte: true,
-        lebar: true,
-        tinggi: true,
-      },
-    });
+      })
+      .returning({
+        id_media: T_Media.id_media,
+        nama_berkas: T_Media.nama_berkas,
+        url: T_Media.url,
+        tipe_mime: T_Media.tipe_mime,
+        ukuran_byte: T_Media.ukuran_byte,
+        lebar: T_Media.lebar,
+        tinggi: T_Media.tinggi,
+      });
 
     return NextResponse.json({ ok: true, media: created }, { status: 201 });
   } catch {

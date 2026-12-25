@@ -1,4 +1,17 @@
-import { getDb, Prisma } from '@perisai/db';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  getDb,
+  isNull,
+  like,
+  M_Kategori_Lomba,
+  or,
+  sql,
+  T_Kompetisi,
+  T_Partisipasi_Lomba,
+} from '@perisai/db';
 import { cachedQuery } from '@/lib/cache';
 import { listActiveCategoriesCached } from '@/lib/master-cache';
 
@@ -12,28 +25,40 @@ export interface CategoryListItem {
   usageCount: number;
 }
 
+interface RawCategoryListRow {
+  id_kategori: number | bigint;
+  nama_kategori: string;
+  urutan: number | bigint;
+  is_utama: number | bigint;
+  is_active: number | bigint;
+  updated_at: number | bigint;
+  usage_count: number | bigint;
+}
+
 export async function listAllCategories(): Promise<CategoryListItem[]> {
   const db = getDb();
-  const rows = await db.m_Kategori_Lomba.findMany({
-    orderBy: [{ urutan: 'asc' }, { nama_kategori: 'asc' }],
-    include: {
-      _count: {
-        select: {
-          T_Kompetisi: true,
-          T_Partisipasi_Lomba: true,
-        },
-      },
-    },
-  });
+  const rows = await db.all<RawCategoryListRow>(sql`
+    SELECT
+      k.id_kategori,
+      k.nama_kategori,
+      k.urutan,
+      k.is_utama,
+      k.is_active,
+      k.updated_at,
+      (SELECT COUNT(*) FROM T_Kompetisi c WHERE c.id_kategori = k.id_kategori)
+      + (SELECT COUNT(*) FROM T_Partisipasi_Lomba p WHERE p.id_kategori = k.id_kategori) AS usage_count
+    FROM M_Kategori_Lomba k
+    ORDER BY k.urutan ASC, k.nama_kategori ASC
+  `);
 
   return rows.map((row) => ({
-    id_kategori: row.id_kategori,
+    id_kategori: Number(row.id_kategori),
     nama_kategori: row.nama_kategori,
-    urutan: row.urutan,
-    is_utama: row.is_utama,
-    is_active: row.is_active,
-    updated_at: row.updated_at,
-    usageCount: row._count.T_Kompetisi + row._count.T_Partisipasi_Lomba,
+    urutan: Number(row.urutan),
+    is_utama: Number(row.is_utama),
+    is_active: Number(row.is_active),
+    updated_at: Number(row.updated_at),
+    usageCount: Number(row.usage_count),
   }));
 }
 
@@ -113,34 +138,32 @@ export async function listPublishedOpportunities(params: {
   return cachedQuery(cacheKey, PUBLISHED_OPPORTUNITIES_CACHE_TTL_MS, async () => {
     const db = getDb();
     const nowEpoch = Math.floor(Date.now() / 1000);
-    const conditions: Prisma.Sql[] = [Prisma.sql`c.status = 'published'`];
+    const conditions = [sql`c.status = 'published'`];
 
     if (search) {
       const pattern = `%${search}%`;
       conditions.push(
-        Prisma.sql`(c.nama_kompetisi LIKE ${pattern} OR c.penyelenggara LIKE ${pattern} OR c.kategori LIKE ${pattern})`,
+        sql`(c.nama_kompetisi LIKE ${pattern} OR c.penyelenggara LIKE ${pattern} OR c.kategori LIKE ${pattern})`,
       );
     }
 
     if (idKategori) {
-      conditions.push(Prisma.sql`c.id_kategori = ${idKategori}`);
+      conditions.push(sql`c.id_kategori = ${idKategori}`);
     }
 
     if (tingkat) {
-      conditions.push(Prisma.sql`c.tingkat = ${tingkat}`);
+      conditions.push(sql`c.tingkat = ${tingkat}`);
     }
 
     if (statusBuka === 'buka') {
-      conditions.push(
-        Prisma.sql`(c.deadline_pendaftaran IS NULL OR c.deadline_pendaftaran >= ${nowEpoch})`,
-      );
+      conditions.push(sql`(c.deadline_pendaftaran IS NULL OR c.deadline_pendaftaran >= ${nowEpoch})`);
     } else if (statusBuka === 'tutup') {
-      conditions.push(Prisma.sql`c.deadline_pendaftaran < ${nowEpoch}`);
+      conditions.push(sql`c.deadline_pendaftaran < ${nowEpoch}`);
     }
 
-    const whereClause = Prisma.join(conditions, ' AND ');
+    const whereClause = sql.join(conditions, sql` AND `);
 
-    const rows = await db.$queryRaw<(RawOppListRow & { total_count: number | bigint })[]>`
+    const rows = await db.all<RawOppListRow & { total_count: number | bigint }>(sql`
       SELECT
         c.id_kompetisi,
         c.slug,
@@ -165,7 +188,7 @@ export async function listPublishedOpportunities(params: {
       WHERE ${whereClause}
       ORDER BY c.deadline_pendaftaran ASC, c.created_at DESC
       LIMIT ${pageSize} OFFSET ${offset}
-    `;
+    `);
 
     const total = Number(rows[0]?.total_count ?? 0);
     const items: OpportunitySummaryItem[] = rows.map((row) => ({
@@ -202,20 +225,32 @@ export async function listPublishedOpportunities(params: {
 
 export async function getPublishedOpportunityBySlug(slug: string) {
   const db = getDb();
-  const row = await db.t_Kompetisi.findFirst({
-    where: { slug, status: 'published' },
-    include: {
-      M_Kategori_Lomba: { select: { id_kategori: true, nama_kategori: true } },
-      _count: { select: { T_Partisipasi_Lomba: true } },
-    },
-  });
+  const [row] = await db
+    .select({
+      kompetisi: T_Kompetisi,
+      kat_id: M_Kategori_Lomba.id_kategori,
+      kat_nama: M_Kategori_Lomba.nama_kategori,
+    })
+    .from(T_Kompetisi)
+    .leftJoin(M_Kategori_Lomba, eq(M_Kategori_Lomba.id_kategori, T_Kompetisi.id_kategori))
+    .where(and(eq(T_Kompetisi.slug, slug), eq(T_Kompetisi.status, 'published')))
+    .limit(1);
 
   if (!row) return null;
 
+  const [countRow] = await db
+    .select({ total: count() })
+    .from(T_Partisipasi_Lomba)
+    .where(eq(T_Partisipasi_Lomba.id_kompetisi, row.kompetisi.id_kompetisi));
+
   return {
-    ...row,
-    kategoriLabel: row.M_Kategori_Lomba?.nama_kategori ?? row.kategori,
-    participationCount: row._count.T_Partisipasi_Lomba,
+    ...row.kompetisi,
+    M_Kategori_Lomba:
+      row.kat_id !== null && row.kat_nama !== null
+        ? { id_kategori: row.kat_id, nama_kategori: row.kat_nama }
+        : null,
+    kategoriLabel: row.kat_nama ?? row.kompetisi.kategori,
+    participationCount: countRow?.total ?? 0,
   };
 }
 
@@ -231,43 +266,61 @@ export async function listAdminOpportunities(params: {
   const page = Math.max(1, params.page ?? 1);
   const nowEpoch = Math.floor(Date.now() / 1000);
 
-  const andClauses: Prisma.T_KompetisiWhereInput[] = [];
+  const whereClauses = [];
 
   if (params.search?.trim()) {
-    const q = params.search.trim();
-    andClauses.push({
-      OR: [
-        { nama_kompetisi: { contains: q } },
-        { penyelenggara: { contains: q } },
-        { slug: { contains: q } },
-      ],
-    });
+    const pattern = `%${params.search.trim()}%`;
+    whereClauses.push(
+      or(
+        like(T_Kompetisi.nama_kompetisi, pattern),
+        like(T_Kompetisi.penyelenggara, pattern),
+        like(T_Kompetisi.slug, pattern),
+      ),
+    );
   }
 
   if (params.status && params.status !== 'semua') {
-    andClauses.push({ status: params.status });
+    whereClauses.push(eq(T_Kompetisi.status, params.status));
   }
 
   if (params.perluDilengkapi) {
-    andClauses.push({ id_kategori: null });
+    whereClauses.push(isNull(T_Kompetisi.id_kategori));
   }
 
-  const where: Prisma.T_KompetisiWhereInput = andClauses.length > 0 ? { AND: andClauses } : {};
+  const where = whereClauses.length > 0 ? and(...whereClauses) : undefined;
 
-  const [total, rows] = await Promise.all([
-    db.t_Kompetisi.count({ where }),
-    db.t_Kompetisi.findMany({
-      where,
-      orderBy: [{ updated_at: 'desc' }, { id_kompetisi: 'desc' }],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      include: {
-        M_Kategori_Lomba: { select: { nama_kategori: true } },
-        _count: { select: { T_Partisipasi_Lomba: true } },
-      },
-    }),
+  const [totalRows, rows] = await Promise.all([
+    db.select({ total: count() }).from(T_Kompetisi).where(where),
+    db
+      .select({
+        id_kompetisi: T_Kompetisi.id_kompetisi,
+        slug: T_Kompetisi.slug,
+        nama_kompetisi: T_Kompetisi.nama_kompetisi,
+        penyelenggara: T_Kompetisi.penyelenggara,
+        tipe: T_Kompetisi.tipe,
+        tingkat: T_Kompetisi.tingkat,
+        kategori: T_Kompetisi.kategori,
+        kat_nama: M_Kategori_Lomba.nama_kategori,
+        id_kategori: T_Kompetisi.id_kategori,
+        jenis_peserta: T_Kompetisi.jenis_peserta,
+        deadline_pendaftaran: T_Kompetisi.deadline_pendaftaran,
+        tanggal_pelaksanaan: T_Kompetisi.tanggal_pelaksanaan,
+        status: T_Kompetisi.status,
+        updated_at: T_Kompetisi.updated_at,
+        link_pendaftaran: T_Kompetisi.link_pendaftaran,
+        link_panduan: T_Kompetisi.link_panduan,
+        link_poster: T_Kompetisi.link_poster,
+        participation_count: sql<number>`(SELECT COUNT(*) FROM T_Partisipasi_Lomba p WHERE p.id_kompetisi = ${T_Kompetisi.id_kompetisi})`,
+      })
+      .from(T_Kompetisi)
+      .leftJoin(M_Kategori_Lomba, eq(M_Kategori_Lomba.id_kategori, T_Kompetisi.id_kategori))
+      .where(where)
+      .orderBy(desc(T_Kompetisi.updated_at), desc(T_Kompetisi.id_kompetisi))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
   ]);
 
+  const total = totalRows[0]?.total ?? 0;
   const items: OpportunitySummaryItem[] = rows.map((row) => ({
     id_kompetisi: row.id_kompetisi,
     slug: row.slug,
@@ -275,7 +328,7 @@ export async function listAdminOpportunities(params: {
     penyelenggara: row.penyelenggara,
     tipe: row.tipe,
     tingkat: row.tingkat,
-    kategori: row.M_Kategori_Lomba?.nama_kategori ?? row.kategori,
+    kategori: row.kat_nama ?? row.kategori,
     id_kategori: row.id_kategori,
     jenis_peserta: row.jenis_peserta,
     deadline_pendaftaran: row.deadline_pendaftaran,
@@ -285,7 +338,7 @@ export async function listAdminOpportunities(params: {
     link_pendaftaran: row.link_pendaftaran,
     link_panduan: row.link_panduan,
     link_poster: row.link_poster,
-    participationCount: row._count.T_Partisipasi_Lomba,
+    participationCount: Number(row.participation_count ?? 0),
   }));
 
   return {
@@ -300,18 +353,30 @@ export async function listAdminOpportunities(params: {
 
 export async function getOpportunityById(idKompetisi: number) {
   const db = getDb();
-  const row = await db.t_Kompetisi.findUnique({
-    where: { id_kompetisi: idKompetisi },
-    include: {
-      M_Kategori_Lomba: { select: { id_kategori: true, nama_kategori: true } },
-      _count: { select: { T_Partisipasi_Lomba: true } },
-    },
-  });
+  const [row] = await db
+    .select({
+      kompetisi: T_Kompetisi,
+      kat_id: M_Kategori_Lomba.id_kategori,
+      kat_nama: M_Kategori_Lomba.nama_kategori,
+    })
+    .from(T_Kompetisi)
+    .leftJoin(M_Kategori_Lomba, eq(M_Kategori_Lomba.id_kategori, T_Kompetisi.id_kategori))
+    .where(eq(T_Kompetisi.id_kompetisi, idKompetisi))
+    .limit(1);
   if (!row) return null;
 
+  const [countRow] = await db
+    .select({ total: count() })
+    .from(T_Partisipasi_Lomba)
+    .where(eq(T_Partisipasi_Lomba.id_kompetisi, row.kompetisi.id_kompetisi));
+
   return {
-    ...row,
-    kategoriLabel: row.M_Kategori_Lomba?.nama_kategori ?? row.kategori,
-    participationCount: row._count.T_Partisipasi_Lomba,
+    ...row.kompetisi,
+    M_Kategori_Lomba:
+      row.kat_id !== null && row.kat_nama !== null
+        ? { id_kategori: row.kat_id, nama_kategori: row.kat_nama }
+        : null,
+    kategoriLabel: row.kat_nama ?? row.kompetisi.kategori,
+    participationCount: countRow?.total ?? 0,
   };
 }

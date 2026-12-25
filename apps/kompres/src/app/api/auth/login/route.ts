@@ -10,7 +10,7 @@ import {
   normalizeLoginIdentifier,
   verifyPassword,
 } from '@perisai/auth';
-import { getDb } from '@perisai/db';
+import { and, eq, getDb, M_Akun, M_Anggota, M_Role, sql, T_Akun_Role, T_Sesi } from '@perisai/db';
 import { checkRateLimitAsync, getClientIp } from '@/lib/auth/rate-limit';
 import {
   KOMPRES_ADMIN_ROLE,
@@ -77,9 +77,9 @@ export async function POST(request: Request) {
   if (normalized.type === 'prn') {
     targetIdPerisai = normalized.value;
   } else {
-    const rows = await db.$queryRaw<Array<{ id_perisai: string }>>`
+    const rows = await db.all<{ id_perisai: string }>(sql`
       SELECT id_perisai FROM M_Anggota WHERE LOWER(email) = ${normalized.value} LIMIT 1
-    `;
+    `);
     targetIdPerisai = rows[0]?.id_perisai ?? null;
   }
 
@@ -93,32 +93,36 @@ export async function POST(request: Request) {
     return invalidCredentialsResponse();
   }
 
-  const anggota = await db.m_Anggota.findUnique({
-    where: { id_perisai: targetIdPerisai },
-    include: {
-      M_Akun: {
-        include: {
-          T_Akun_Role: {
-            include: {
-              M_Role: true,
-            },
-          },
-        },
-      },
-    },
-  });
+  const [anggotaRow] = await db
+    .select({
+      id_perisai: M_Anggota.id_perisai,
+      nama_lengkap: M_Anggota.nama_lengkap,
+      email: M_Anggota.email,
+      status: M_Anggota.status,
+      deleted_at: M_Anggota.deleted_at,
+      id_akun: M_Akun.id_akun,
+      password_hash: M_Akun.password_hash,
+      akun_is_active: M_Akun.is_active,
+    })
+    .from(M_Anggota)
+    .innerJoin(M_Akun, eq(M_Akun.id_perisai, M_Anggota.id_perisai))
+    .where(eq(M_Anggota.id_perisai, targetIdPerisai))
+    .limit(1);
 
-  if (!anggota || !anggota.M_Akun) {
+  if (!anggotaRow) {
     return invalidCredentialsResponse();
   }
 
-  const akun = anggota.M_Akun;
-  const verifyResult = await verifyPassword(parsed.data.password, akun.password_hash);
+  const verifyResult = await verifyPassword(parsed.data.password, anggotaRow.password_hash);
   if (!verifyResult.valid) {
     return invalidCredentialsResponse();
   }
 
-  if (akun.is_active !== 1 || anggota.status !== 'aktif' || anggota.deleted_at !== null) {
+  if (
+    anggotaRow.akun_is_active !== 1 ||
+    anggotaRow.status !== 'aktif' ||
+    anggotaRow.deleted_at !== null
+  ) {
     return NextResponse.json(
       {
         error:
@@ -129,9 +133,15 @@ export async function POST(request: Request) {
   }
 
   // Hanya role modul 'kompres' yang berlaku di portal ini (role CMS/PSDM tidak memberi otoritas)
-  const kompresRoles = akun.T_Akun_Role.map((ar) => ar.M_Role).filter(
-    (role) => role.modul === APP_SCOPE,
-  );
+  const kompresRoles = await db
+    .select({
+      nama_role: M_Role.nama_role,
+      permissions: M_Role.permissions,
+    })
+    .from(T_Akun_Role)
+    .innerJoin(M_Role, eq(M_Role.id_role, T_Akun_Role.id_role))
+    .where(and(eq(T_Akun_Role.id_akun, anggotaRow.id_akun), eq(M_Role.modul, APP_SCOPE)));
+
   if (kompresRoles.length === 0) {
     return NextResponse.json(
       {
@@ -152,26 +162,24 @@ export async function POST(request: Request) {
   const expiresAt = nowEpoch + SESSION_TTL_SECONDS;
   const userAgent = request.headers.get('user-agent')?.slice(0, 255) ?? null;
 
-  await db.$transaction([
-    db.m_Akun.update({
-      where: { id_akun: akun.id_akun },
-      data: {
+  await db.batch([
+    db
+      .update(M_Akun)
+      .set({
         last_login: nowEpoch,
         updated_at: nowEpoch,
         ...(newPasswordHash ? { password_hash: newPasswordHash } : {}),
-      },
-    }),
-    db.t_Sesi.create({
-      data: {
-        id_sesi: idSesi,
-        id_akun: akun.id_akun,
-        token,
-        ip_address: ip,
-        user_agent: userAgent,
-        expires_at: expiresAt,
-        app_scope: APP_SCOPE,
-        updated_at: nowEpoch,
-      },
+      })
+      .where(eq(M_Akun.id_akun, anggotaRow.id_akun)),
+    db.insert(T_Sesi).values({
+      id_sesi: idSesi,
+      id_akun: anggotaRow.id_akun,
+      token,
+      ip_address: ip,
+      user_agent: userAgent,
+      expires_at: expiresAt,
+      app_scope: APP_SCOPE,
+      updated_at: nowEpoch,
     }),
   ]);
 
@@ -179,10 +187,10 @@ export async function POST(request: Request) {
   const permissions = parseKompresPermissions(kompresRoles.map((r) => r.permissions));
   const redirectTo = getDefaultHomePath({
     idSesi,
-    idAkun: akun.id_akun,
-    idPerisai: anggota.id_perisai,
-    namaLengkap: anggota.nama_lengkap,
-    email: anggota.email,
+    idAkun: anggotaRow.id_akun,
+    idPerisai: anggotaRow.id_perisai,
+    namaLengkap: anggotaRow.nama_lengkap,
+    email: anggotaRow.email,
     roles,
     permissions,
     isKompresAdmin: roles.includes(KOMPRES_ADMIN_ROLE),

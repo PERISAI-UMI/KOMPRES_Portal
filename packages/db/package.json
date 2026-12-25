@@ -12,20 +12,15 @@
     "db:seed-test": "node scripts/seed-test-accounts.mjs seed",
     "db:clean-test": "node scripts/seed-test-accounts.mjs clean",
     "db:snapshot": "node scripts/snapshot.mjs",
-    "db:pull": "prisma db pull",
-    "db:generate": "prisma generate",
-    "db:validate": "prisma validate",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@libsql/client": "^0.17.0",
-    "@prisma/adapter-libsql": "7.10.1",
-    "@prisma/client": "7.10.1"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "dotenv": "^17.0.0",
-    "prisma": "7.10.1",
     "typescript": "~5.9.3"
   }
 }

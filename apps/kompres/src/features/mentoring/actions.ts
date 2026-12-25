@@ -1,7 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb } from '@perisai/db';
+import {
+  eq,
+  getDb,
+  M_Mentor,
+  T_Pendampingan,
+  T_Sesi_Pendampingan,
+  T_Tugas_Pendampingan,
+} from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
@@ -56,9 +63,10 @@ export async function createMentoringRequest(
   const sopCheck = checkSopH14Warning(data.target_submit, nowEpoch);
   const db = getDb();
 
-  const created = await db.$transaction(async (tx) => {
-    const row = await tx.t_Pendampingan.create({
-      data: {
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(T_Pendampingan)
+      .values({
         id_periode: periode.id_periode,
         id_pengaju: session.idPerisai,
         id_partisipasi: data.id_partisipasi,
@@ -72,8 +80,9 @@ export async function createMentoringRequest(
         status: 'menunggu',
         created_at: nowEpoch,
         updated_at: nowEpoch,
-      },
-    });
+      })
+      .returning();
+    if (!row) throw new Error('CREATE_FAILED');
 
     await writeAuditLog({
       db: tx,
@@ -123,20 +132,29 @@ export async function updateMentoringTaskProgress(rawInput: {
   }
 
   const db = getDb();
-  const tugas = await db.t_Tugas_Pendampingan.findUnique({
-    where: { id_tugas: parsed.data.id_tugas },
-    include: {
-      T_Sesi_Pendampingan: {
-        include: { T_Pendampingan: { select: { id_pengaju: true } } },
-      },
-    },
-  });
+  const [tugasRow] = await db
+    .select({
+      id_tugas: T_Tugas_Pendampingan.id_tugas,
+      link_hasil: T_Tugas_Pendampingan.link_hasil,
+      id_pengaju: T_Pendampingan.id_pengaju,
+    })
+    .from(T_Tugas_Pendampingan)
+    .innerJoin(
+      T_Sesi_Pendampingan,
+      eq(T_Sesi_Pendampingan.id_sesi_pendampingan, T_Tugas_Pendampingan.id_sesi_pendampingan),
+    )
+    .innerJoin(
+      T_Pendampingan,
+      eq(T_Pendampingan.id_pendampingan, T_Sesi_Pendampingan.id_pendampingan),
+    )
+    .where(eq(T_Tugas_Pendampingan.id_tugas, parsed.data.id_tugas))
+    .limit(1);
 
-  if (!tugas) {
+  if (!tugasRow) {
     return { ok: false, error: 'Tugas pendampingan tidak ditemukan.' };
   }
 
-  const isOwner = tugas.T_Sesi_Pendampingan.T_Pendampingan.id_pengaju === session.idPerisai;
+  const isOwner = tugasRow.id_pengaju === session.idPerisai;
   const isManager =
     hasKompresDocumentAuthority(session) &&
     hasPermission(session.permissions, 'kompres:mentoring:manage');
@@ -146,19 +164,19 @@ export async function updateMentoringTaskProgress(rawInput: {
   }
 
   const nowEpoch = Math.floor(Date.now() / 1000);
-  await db.t_Tugas_Pendampingan.update({
-    where: { id_tugas: tugas.id_tugas },
-    data: {
+  await db
+    .update(T_Tugas_Pendampingan)
+    .set({
       status: parsed.data.status,
-      link_hasil: parsed.data.link_hasil || tugas.link_hasil,
+      link_hasil: parsed.data.link_hasil || tugasRow.link_hasil,
       selesai_pada: parsed.data.status === 'selesai' ? nowEpoch : null,
       updated_at: nowEpoch,
-    },
-  });
+    })
+    .where(eq(T_Tugas_Pendampingan.id_tugas, tugasRow.id_tugas));
 
   revalidatePath('/mentoring');
   revalidatePath('/kompres/mentoring');
-  return { ok: true, data: { id_tugas: tugas.id_tugas } };
+  return { ok: true, data: { id_tugas: tugasRow.id_tugas } };
 }
 
 /**
@@ -190,7 +208,7 @@ export async function saveMentor(
   const nowEpoch = Math.floor(Date.now() / 1000);
   const db = getDb();
 
-  const saved = await db.$transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
     const payload = {
       id_perisai: data.id_perisai || null,
       nama_mentor: data.nama_mentor,
@@ -204,15 +222,21 @@ export async function saveMentor(
       updated_at: nowEpoch,
     };
 
-    const row = data.id_mentor
-      ? await tx.m_Mentor.update({ where: { id_mentor: data.id_mentor }, data: payload })
-      : await tx.m_Mentor.create({
-          data: {
+    const [row] = data.id_mentor
+      ? await tx
+          .update(M_Mentor)
+          .set(payload)
+          .where(eq(M_Mentor.id_mentor, data.id_mentor))
+          .returning()
+      : await tx
+          .insert(M_Mentor)
+          .values({
             ...payload,
             dibuat_oleh: session.idPerisai,
             created_at: nowEpoch,
-          },
-        });
+          })
+          .returning();
+    if (!row) throw new Error('SAVE_MENTOR_FAILED');
 
     await writeAuditLog({
       db: tx,
@@ -261,25 +285,27 @@ export async function updateMentoringAssignment(rawInput: {
 
   const data = parsed.data;
   const db = getDb();
-  const existing = await db.t_Pendampingan.findUnique({
-    where: { id_pendampingan: data.id_pendampingan },
-  });
+  const [existing] = await db
+    .select()
+    .from(T_Pendampingan)
+    .where(eq(T_Pendampingan.id_pendampingan, data.id_pendampingan))
+    .limit(1);
   if (!existing) {
     return { ok: false, error: 'Permintaan pendampingan tidak ditemukan.' };
   }
 
   const nowEpoch = Math.floor(Date.now() / 1000);
-  await db.$transaction(async (tx) => {
-    await tx.t_Pendampingan.update({
-      where: { id_pendampingan: existing.id_pendampingan },
-      data: {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(T_Pendampingan)
+      .set({
         id_mentor: data.id_mentor,
         status: data.status,
         catatan_kompres: data.catatan_kompres || null,
         ditangani_oleh: session.idPerisai,
         updated_at: nowEpoch,
-      },
-    });
+      })
+      .where(eq(T_Pendampingan.id_pendampingan, existing.id_pendampingan));
 
     await writeAuditLog({
       db: tx,
@@ -334,8 +360,9 @@ export async function createMentoringSession(rawInput: {
   const waktuEpoch = witaDateTimeToEpoch(data.tanggal_date, data.jam_hm);
   const db = getDb();
 
-  const created = await db.t_Sesi_Pendampingan.create({
-    data: {
+  const [created] = await db
+    .insert(T_Sesi_Pendampingan)
+    .values({
       id_pendampingan: data.id_pendampingan,
       pertemuan_ke: data.pertemuan_ke,
       tanggal_waktu: waktuEpoch,
@@ -346,8 +373,11 @@ export async function createMentoringSession(rawInput: {
       dicatat_oleh: session.idPerisai,
       created_at: nowEpoch,
       updated_at: nowEpoch,
-    },
-  });
+    })
+    .returning();
+  if (!created) {
+    return { ok: false, error: 'Gagal menyimpan sesi mentoring.' };
+  }
 
   revalidatePath('/kompres/mentoring');
   revalidatePath('/mentoring');
@@ -383,27 +413,39 @@ export async function createMentoringTask(rawInput: {
   }
 
   const db = getDb();
-  const sesi = await db.t_Sesi_Pendampingan.findUnique({
-    where: { id_sesi_pendampingan: parsed.data.id_sesi_pendampingan },
-    include: { T_Pendampingan: { select: { id_pengaju: true } } },
-  });
-  if (!sesi) {
+  const [sesiRow] = await db
+    .select({
+      id_sesi_pendampingan: T_Sesi_Pendampingan.id_sesi_pendampingan,
+      id_pengaju: T_Pendampingan.id_pengaju,
+    })
+    .from(T_Sesi_Pendampingan)
+    .innerJoin(
+      T_Pendampingan,
+      eq(T_Pendampingan.id_pendampingan, T_Sesi_Pendampingan.id_pendampingan),
+    )
+    .where(eq(T_Sesi_Pendampingan.id_sesi_pendampingan, parsed.data.id_sesi_pendampingan))
+    .limit(1);
+  if (!sesiRow) {
     return { ok: false, error: 'Sesi pertemuan tidak ditemukan.' };
   }
 
   const nowEpoch = Math.floor(Date.now() / 1000);
-  const created = await db.t_Tugas_Pendampingan.create({
-    data: {
-      id_sesi_pendampingan: sesi.id_sesi_pendampingan,
-      id_perisai: sesi.T_Pendampingan.id_pengaju,
+  const [created] = await db
+    .insert(T_Tugas_Pendampingan)
+    .values({
+      id_sesi_pendampingan: sesiRow.id_sesi_pendampingan,
+      id_perisai: sesiRow.id_pengaju,
       judul_tugas: parsed.data.judul_tugas,
       deskripsi: parsed.data.deskripsi || null,
       tenggat: parsed.data.tenggat,
       status: 'belum',
       created_at: nowEpoch,
       updated_at: nowEpoch,
-    },
-  });
+    })
+    .returning();
+  if (!created) {
+    return { ok: false, error: 'Gagal menyimpan PR mentoring.' };
+  }
 
   revalidatePath('/kompres/mentoring');
   revalidatePath('/mentoring');

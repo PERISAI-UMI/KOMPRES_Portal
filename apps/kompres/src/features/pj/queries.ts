@@ -1,4 +1,4 @@
-import { getDb } from '@perisai/db';
+import { getDb, sql } from '@perisai/db';
 import {
   getActivePeriodCached,
   listActiveDepartmentsCached,
@@ -35,7 +35,7 @@ export async function getPjDepartemenData() {
   }
 
   const db = getDb();
-  const rows = await db.$queryRaw<RawPjRow[]>`
+  const rows = await db.all<RawPjRow>(sql`
     SELECT
       pj.id_pj,
       pj.id_perisai,
@@ -64,7 +64,7 @@ export async function getPjDepartemenData() {
       CASE WHEN pj.id_departemen IS NULL THEN 1 ELSE 0 END ASC,
       COALESCE(d.nama_departemen, pj.trisula) ASC,
       m.nama_lengkap ASC
-  `;
+  `);
 
   return {
     periodeNama: periode.nama_periode,

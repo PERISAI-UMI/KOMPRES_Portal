@@ -9,8 +9,8 @@
   },
   "scripts": {
     "dev": "pnpm --filter @perisai/kompres dev",
-    "build": "pnpm db:generate && pnpm --filter @perisai/kompres build",
-    "build:vinext": "pnpm db:generate && pnpm --filter @perisai/kompres run build:vinext",
+    "build": "pnpm --filter @perisai/kompres build",
+    "build:vinext": "pnpm --filter @perisai/kompres run build:vinext",
     "start": "pnpm --filter @perisai/kompres start",
     "lint": "eslint .",
     "typecheck": "pnpm -r --parallel typecheck",
@@ -24,8 +24,6 @@
     "db:seed-test": "pnpm --filter @perisai/db db:seed-test",
     "db:clean-test": "pnpm --filter @perisai/db db:clean-test",
     "db:snapshot": "pnpm --filter @perisai/db db:snapshot",
-    "db:pull": "pnpm --filter @perisai/db db:pull",
-    "db:generate": "pnpm --filter @perisai/db db:generate",
     "prepare": "husky || true"
   },
   "devDependencies": {

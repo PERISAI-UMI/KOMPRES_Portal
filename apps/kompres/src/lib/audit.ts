@@ -1,4 +1,4 @@
-import { getDb, type Prisma } from '@perisai/db';
+import { getDb, T_Audit_Log, type DbOrTx } from '@perisai/db';
 import { AUDIT_SOURCE } from '@/lib/audit-source';
 import type { SessionUser } from '@/lib/auth/session';
 
@@ -42,7 +42,7 @@ export type AuditEntity =
   | 'mentor'
   | 'pendampingan';
 
-type DbLike = ReturnType<typeof getDb> | Prisma.TransactionClient;
+type DbLike = DbOrTx;
 
 export async function writeAuditLog(params: {
   db?: DbLike;
@@ -68,14 +68,12 @@ export async function writeAuditLog(params: {
     },
   };
 
-  await client.t_Audit_Log.create({
-    data: {
-      id_akun: params.session.idAkun,
-      aksi: params.aksi,
-      entitas: params.entitas,
-      id_entitas: String(params.idEntitas),
-      data_lama: params.dataLama ? JSON.stringify(params.dataLama) : null,
-      data_baru: JSON.stringify(payloadBaru),
-    },
+  await client.insert(T_Audit_Log).values({
+    id_akun: params.session.idAkun,
+    aksi: params.aksi,
+    entitas: params.entitas,
+    id_entitas: String(params.idEntitas),
+    data_lama: params.dataLama ? JSON.stringify(params.dataLama) : null,
+    data_baru: JSON.stringify(payloadBaru),
   });
 }

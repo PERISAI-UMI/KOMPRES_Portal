@@ -1,13 +1,33 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb, type Prisma } from '@perisai/db';
+import {
+  and,
+  eq,
+  getDb,
+  inArray,
+  isNull,
+  M_Anggota,
+  M_Kategori_Lomba,
+  M_Periode,
+  T_Kepengurusan,
+  T_Kompetisi,
+  T_Media,
+  T_Partisipasi_Anggota,
+  T_Partisipasi_Berkas,
+  T_Partisipasi_Lomba,
+  T_Partisipasi_Tahap,
+  type DbOrTx,
+} from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { checkRateLimitAsync } from '@/lib/auth/rate-limit';
 import { getCurrentSession } from '@/lib/auth/session';
 import { syncActiveTreatments } from '@/features/monev/evaluator';
-import { insertNotificationsIgnoreDuplicates } from '@/features/notifikasi/outbox';
+import {
+  insertNotificationsIgnoreDuplicates,
+  type NotificationOutboxInput,
+} from '@/features/notifikasi/outbox';
 import {
   STAGE_SHORT_LABELS,
   addStageSchema,
@@ -29,7 +49,7 @@ const REPORT_WINDOW_MS = 60 * 60 * 1000; // 1 jam
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function enqueueTeamNotificationOutbox(params: {
-  tx: Prisma.TransactionClient;
+  tx: DbOrTx;
   memberPrns: string[];
   jenis: string;
   judul: string;
@@ -42,13 +62,19 @@ async function enqueueTeamNotificationOutbox(params: {
   const uniquePrns = Array.from(new Set(params.memberPrns.filter(Boolean)));
   if (uniquePrns.length === 0) return;
 
-  const members = await params.tx.m_Anggota.findMany({
-    where: { id_perisai: { in: uniquePrns }, status: 'aktif', deleted_at: null },
-    select: { id_perisai: true, email: true },
-  });
+  const members = await params.tx
+    .select({ id_perisai: M_Anggota.id_perisai, email: M_Anggota.email })
+    .from(M_Anggota)
+    .where(
+      and(
+        inArray(M_Anggota.id_perisai, uniquePrns),
+        eq(M_Anggota.status, 'aktif'),
+        isNull(M_Anggota.deleted_at),
+      ),
+    );
 
   const nowEpoch = Math.floor(Date.now() / 1000);
-  const rows: Prisma.T_NotifikasiCreateManyInput[] = [];
+  const rows: NotificationOutboxInput[] = [];
 
   for (const m of members) {
     // Kanal portal: langsung tampil di kotak masuk
@@ -116,28 +142,30 @@ export async function checkTeamDuplicateOnCompetition(
   const allPrns = Array.from(new Set([session.idPerisai, ...memberPrns.filter(Boolean)]));
   const db = getDb();
 
-  const existing = await db.t_Partisipasi_Anggota.findMany({
-    where: {
-      id_perisai: { in: allPrns },
-      T_Partisipasi_Lomba: {
-        id_kompetisi: idKompetisi,
-      },
-    },
-    select: {
-      nama_anggota: true,
-      T_Partisipasi_Lomba: {
-        select: { judul_kompetisi: true },
-      },
-    },
-    take: 10,
-  });
+  const existing = await db
+    .select({
+      nama_anggota: T_Partisipasi_Anggota.nama_anggota,
+      judul_kompetisi: T_Partisipasi_Lomba.judul_kompetisi,
+    })
+    .from(T_Partisipasi_Anggota)
+    .innerJoin(
+      T_Partisipasi_Lomba,
+      eq(T_Partisipasi_Lomba.id_partisipasi, T_Partisipasi_Anggota.id_partisipasi),
+    )
+    .where(
+      and(
+        inArray(T_Partisipasi_Anggota.id_perisai, allPrns),
+        eq(T_Partisipasi_Lomba.id_kompetisi, idKompetisi),
+      ),
+    )
+    .limit(10);
 
   return {
     ok: true,
     data: {
       conflicts: existing.map((item) => ({
         nama: item.nama_anggota,
-        judul: item.T_Partisipasi_Lomba.judul_kompetisi,
+        judul: item.judul_kompetisi,
       })),
     },
   };
@@ -179,10 +207,11 @@ export async function createParticipation(
   const data = parsed.data;
   const db = getDb();
 
-  const periodeAktif = await db.m_Periode.findFirst({
-    where: { is_active: 1 },
-    select: { id_periode: true },
-  });
+  const [periodeAktif] = await db
+    .select({ id_periode: M_Periode.id_periode })
+    .from(M_Periode)
+    .where(eq(M_Periode.is_active, 1))
+    .limit(1);
   if (!periodeAktif) {
     return {
       ok: false,
@@ -191,14 +220,17 @@ export async function createParticipation(
   }
 
   // Snapshot departemen pelapor saat lapor
-  const kepengurusan = await db.t_Kepengurusan.findFirst({
-    where: {
-      id_perisai: session.idPerisai,
-      id_periode: periodeAktif.id_periode,
-      status: 'aktif',
-    },
-    select: { id_departemen: true },
-  });
+  const [kepengurusan] = await db
+    .select({ id_departemen: T_Kepengurusan.id_departemen })
+    .from(T_Kepengurusan)
+    .where(
+      and(
+        eq(T_Kepengurusan.id_perisai, session.idPerisai),
+        eq(T_Kepengurusan.id_periode, periodeAktif.id_periode),
+        eq(T_Kepengurusan.status, 'aktif'),
+      ),
+    )
+    .limit(1);
 
   // Salin metadata kompetisi jika dipilih dari T_Kompetisi
   let judulKompetisi = data.judul_kompetisi;
@@ -208,17 +240,18 @@ export async function createParticipation(
   let penyelenggara = data.penyelenggara;
 
   if (data.id_kompetisi) {
-    const comp = await db.t_Kompetisi.findUnique({
-      where: { id_kompetisi: data.id_kompetisi },
-      select: {
-        id_kompetisi: true,
-        nama_kompetisi: true,
-        id_kategori: true,
-        kategori: true,
-        tingkat: true,
-        penyelenggara: true,
-      },
-    });
+    const [comp] = await db
+      .select({
+        id_kompetisi: T_Kompetisi.id_kompetisi,
+        nama_kompetisi: T_Kompetisi.nama_kompetisi,
+        id_kategori: T_Kompetisi.id_kategori,
+        kategori: T_Kompetisi.kategori,
+        tingkat: T_Kompetisi.tingkat,
+        penyelenggara: T_Kompetisi.penyelenggara,
+      })
+      .from(T_Kompetisi)
+      .where(eq(T_Kompetisi.id_kompetisi, data.id_kompetisi))
+      .limit(1);
     if (!comp) {
       return { ok: false, error: 'Peluang lomba yang dipilih tidak ditemukan.' };
     }
@@ -228,10 +261,11 @@ export async function createParticipation(
     tingkat = (comp.tingkat as typeof data.tingkat) || data.tingkat;
     penyelenggara = comp.penyelenggara || data.penyelenggara;
   } else if (idKategori) {
-    const cat = await db.m_Kategori_Lomba.findUnique({
-      where: { id_kategori: idKategori },
-      select: { id_kategori: true },
-    });
+    const [cat] = await db
+      .select({ id_kategori: M_Kategori_Lomba.id_kategori })
+      .from(M_Kategori_Lomba)
+      .where(eq(M_Kategori_Lomba.id_kategori, idKategori))
+      .limit(1);
     if (!cat) {
       return { ok: false, error: 'Kategori lomba yang dipilih tidak ditemukan.' };
     }
@@ -255,14 +289,16 @@ export async function createParticipation(
     }
 
     if (prnsToVerify.length > 0) {
-      const activeMembers = await db.m_Anggota.findMany({
-        where: {
-          id_perisai: { in: prnsToVerify },
-          status: 'aktif',
-          deleted_at: null,
-        },
-        select: { id_perisai: true, nama_lengkap: true },
-      });
+      const activeMembers = await db
+        .select({ id_perisai: M_Anggota.id_perisai, nama_lengkap: M_Anggota.nama_lengkap })
+        .from(M_Anggota)
+        .where(
+          and(
+            inArray(M_Anggota.id_perisai, prnsToVerify),
+            eq(M_Anggota.status, 'aktif'),
+            isNull(M_Anggota.deleted_at),
+          ),
+        );
       if (activeMembers.length !== prnsToVerify.length) {
         return {
           ok: false,
@@ -286,10 +322,10 @@ export async function createParticipation(
   // Pastikan seluruh berkas id_media valid di T_Media
   const mediaIds = Array.from(new Set(data.berkas.map((b) => b.id_media)));
   if (mediaIds.length > 0) {
-    const foundMedia = await db.t_Media.findMany({
-      where: { id_media: { in: mediaIds } },
-      select: { id_media: true, diunggah_oleh: true },
-    });
+    const foundMedia = await db
+      .select({ id_media: T_Media.id_media, diunggah_oleh: T_Media.diunggah_oleh })
+      .from(T_Media)
+      .where(inArray(T_Media.id_media, mediaIds));
     if (foundMedia.length !== mediaIds.length) {
       return {
         ok: false,
@@ -306,9 +342,10 @@ export async function createParticipation(
 
   const nowEpoch = Math.floor(Date.now() / 1000);
 
-  const created = await db.$transaction(async (tx) => {
-    const partisipasi = await tx.t_Partisipasi_Lomba.create({
-      data: {
+  const created = await db.transaction(async (tx) => {
+    const [partisipasi] = await tx
+      .insert(T_Partisipasi_Lomba)
+      .values({
         id_kompetisi: data.id_kompetisi,
         id_periode: periodeAktif.id_periode,
         id_pelapor: session.idPerisai,
@@ -327,34 +364,31 @@ export async function createParticipation(
         luar_kota: data.luar_kota ? 1 : 0,
         created_at: nowEpoch,
         updated_at: nowEpoch,
-      },
-    });
+      })
+      .returning();
+    if (!partisipasi) throw new Error('CREATE_FAILED');
 
     // Pelapor selalu menjadi Ketua Tim (individu = 1 baris Ketua Tim)
-    await tx.t_Partisipasi_Anggota.create({
-      data: {
+    await tx.insert(T_Partisipasi_Anggota).values([
+      {
         id_partisipasi: partisipasi.id_partisipasi,
         id_perisai: session.idPerisai,
         nama_anggota: session.namaLengkap,
         peran: 'Ketua Tim',
         created_at: nowEpoch,
       },
-    });
+      ...extraMembers.map((member) => ({
+        id_partisipasi: partisipasi.id_partisipasi,
+        id_perisai: member.id_perisai,
+        nama_anggota: member.nama_anggota,
+        peran: 'Anggota',
+        created_at: nowEpoch,
+      })),
+    ]);
 
-    if (extraMembers.length > 0) {
-      await tx.t_Partisipasi_Anggota.createMany({
-        data: extraMembers.map((member) => ({
-          id_partisipasi: partisipasi.id_partisipasi,
-          id_perisai: member.id_perisai,
-          nama_anggota: member.nama_anggota,
-          peran: 'Anggota',
-          created_at: nowEpoch,
-        })),
-      });
-    }
-
-    const tahap = await tx.t_Partisipasi_Tahap.create({
-      data: {
+    const [tahap] = await tx
+      .insert(T_Partisipasi_Tahap)
+      .values({
         id_partisipasi: partisipasi.id_partisipasi,
         tahap: data.tahap,
         tanggal: data.tanggal,
@@ -365,19 +399,20 @@ export async function createParticipation(
         status_poin: 'belum',
         created_at: nowEpoch,
         updated_at: nowEpoch,
-      },
-    });
+      })
+      .returning();
+    if (!tahap) throw new Error('CREATE_STAGE_FAILED');
 
     if (data.berkas.length > 0) {
-      await tx.t_Partisipasi_Berkas.createMany({
-        data: data.berkas.map((berkas, i) => ({
+      await tx.insert(T_Partisipasi_Berkas).values(
+        data.berkas.map((berkas, i) => ({
           id_tahap: tahap.id_tahap,
           id_media: berkas.id_media,
           jenis_berkas: berkas.jenis_berkas,
           urutan: i,
           created_at: nowEpoch,
         })),
-      });
+      );
     }
 
     const teamPrns = [
@@ -471,13 +506,22 @@ export async function addStage(
   const data = parsed.data;
   const db = getDb();
 
-  const partisipasi = await db.t_Partisipasi_Lomba.findUnique({
-    where: { id_partisipasi: data.id_partisipasi },
-    include: {
-      T_Partisipasi_Anggota: { select: { id_perisai: true } },
-      T_Partisipasi_Tahap: { select: { tahap: true } },
-    },
-  });
+  const [partisipasiRows, anggotaRows, tahapRows] = await Promise.all([
+    db
+      .select()
+      .from(T_Partisipasi_Lomba)
+      .where(eq(T_Partisipasi_Lomba.id_partisipasi, data.id_partisipasi))
+      .limit(1),
+    db
+      .select({ id_perisai: T_Partisipasi_Anggota.id_perisai })
+      .from(T_Partisipasi_Anggota)
+      .where(eq(T_Partisipasi_Anggota.id_partisipasi, data.id_partisipasi)),
+    db
+      .select({ tahap: T_Partisipasi_Tahap.tahap })
+      .from(T_Partisipasi_Tahap)
+      .where(eq(T_Partisipasi_Tahap.id_partisipasi, data.id_partisipasi)),
+  ]);
+  const partisipasi = partisipasiRows[0];
 
   if (!partisipasi) {
     return { ok: false, error: 'Data lomba tidak ditemukan.' };
@@ -485,12 +529,12 @@ export async function addStage(
 
   const isMember =
     partisipasi.id_pelapor === session.idPerisai ||
-    partisipasi.T_Partisipasi_Anggota.some((a) => a.id_perisai === session.idPerisai);
+    anggotaRows.some((a) => a.id_perisai === session.idPerisai);
   if (!isMember) {
     return { ok: false, error: 'Hanya pelapor atau anggota tim yang dapat menambahkan tahap.' };
   }
 
-  if (partisipasi.T_Partisipasi_Tahap.some((t) => t.tahap === data.tahap)) {
+  if (tahapRows.some((t) => t.tahap === data.tahap)) {
     return {
       ok: false,
       error: `Tahap ${STAGE_SHORT_LABELS[data.tahap]} sudah pernah dilaporkan pada lomba ini.`,
@@ -508,10 +552,10 @@ export async function addStage(
 
   const mediaIds = Array.from(new Set(data.berkas.map((b) => b.id_media)));
   if (mediaIds.length > 0) {
-    const foundMedia = await db.t_Media.findMany({
-      where: { id_media: { in: mediaIds } },
-      select: { id_media: true },
-    });
+    const foundMedia = await db
+      .select({ id_media: T_Media.id_media })
+      .from(T_Media)
+      .where(inArray(T_Media.id_media, mediaIds));
     if (foundMedia.length !== mediaIds.length) {
       return {
         ok: false,
@@ -522,9 +566,10 @@ export async function addStage(
 
   const nowEpoch = Math.floor(Date.now() / 1000);
 
-  const created = await db.$transaction(async (tx) => {
-    const tahap = await tx.t_Partisipasi_Tahap.create({
-      data: {
+  const created = await db.transaction(async (tx) => {
+    const [tahap] = await tx
+      .insert(T_Partisipasi_Tahap)
+      .values({
         id_partisipasi: partisipasi.id_partisipasi,
         tahap: data.tahap,
         tanggal: data.tanggal,
@@ -535,31 +580,30 @@ export async function addStage(
         status_poin: 'belum',
         created_at: nowEpoch,
         updated_at: nowEpoch,
-      },
-    });
+      })
+      .returning();
+    if (!tahap) throw new Error('CREATE_STAGE_FAILED');
 
-    for (let i = 0; i < data.berkas.length; i++) {
-      const berkas = data.berkas[i];
-      if (!berkas) continue;
-      await tx.t_Partisipasi_Berkas.create({
-        data: {
+    if (data.berkas.length > 0) {
+      await tx.insert(T_Partisipasi_Berkas).values(
+        data.berkas.map((berkas, i) => ({
           id_tahap: tahap.id_tahap,
           id_media: berkas.id_media,
           jenis_berkas: berkas.jenis_berkas,
           urutan: i,
           created_at: nowEpoch,
-        },
-      });
+        })),
+      );
     }
 
-    await tx.t_Partisipasi_Lomba.update({
-      where: { id_partisipasi: partisipasi.id_partisipasi },
-      data: { updated_at: nowEpoch },
-    });
+    await tx
+      .update(T_Partisipasi_Lomba)
+      .set({ updated_at: nowEpoch })
+      .where(eq(T_Partisipasi_Lomba.id_partisipasi, partisipasi.id_partisipasi));
 
-    const teamPrns = partisipasi.T_Partisipasi_Anggota.map((a) => a.id_perisai).filter(
-      (v): v is string => v !== null,
-    );
+    const teamPrns = anggotaRows
+      .map((a) => a.id_perisai)
+      .filter((v): v is string => v !== null);
     await enqueueTeamNotificationOutbox({
       tx,
       memberPrns: teamPrns,
@@ -623,25 +667,33 @@ export async function resubmitStage(
   const data = parsed.data;
   const db = getDb();
 
-  const existingStage = await db.t_Partisipasi_Tahap.findUnique({
-    where: { id_tahap: data.id_tahap },
-    include: {
-      T_Partisipasi_Lomba: {
-        include: {
-          T_Partisipasi_Anggota: { select: { id_perisai: true } },
-        },
-      },
-    },
-  });
+  const [stageJoin] = await db
+    .select({
+      stage: T_Partisipasi_Tahap,
+      partisipasi: T_Partisipasi_Lomba,
+    })
+    .from(T_Partisipasi_Tahap)
+    .innerJoin(
+      T_Partisipasi_Lomba,
+      eq(T_Partisipasi_Lomba.id_partisipasi, T_Partisipasi_Tahap.id_partisipasi),
+    )
+    .where(eq(T_Partisipasi_Tahap.id_tahap, data.id_tahap))
+    .limit(1);
 
-  if (!existingStage) {
+  if (!stageJoin) {
     return { ok: false, error: 'Data tahap lomba tidak ditemukan.' };
   }
 
-  const partisipasi = existingStage.T_Partisipasi_Lomba;
+  const existingStage = stageJoin.stage;
+  const partisipasi = stageJoin.partisipasi;
+  const anggotaRows = await db
+    .select({ id_perisai: T_Partisipasi_Anggota.id_perisai })
+    .from(T_Partisipasi_Anggota)
+    .where(eq(T_Partisipasi_Anggota.id_partisipasi, partisipasi.id_partisipasi));
+
   const isMember =
     partisipasi.id_pelapor === session.idPerisai ||
-    partisipasi.T_Partisipasi_Anggota.some((a) => a.id_perisai === session.idPerisai);
+    anggotaRows.some((a) => a.id_perisai === session.idPerisai);
   if (!isMember) {
     return { ok: false, error: 'Hanya pelapor atau anggota tim yang dapat mengirim ulang tahap.' };
   }
@@ -672,10 +724,10 @@ export async function resubmitStage(
 
   const nowEpoch = Math.floor(Date.now() / 1000);
 
-  await db.$transaction(async (tx) => {
-    await tx.t_Partisipasi_Tahap.update({
-      where: { id_tahap: existingStage.id_tahap },
-      data: {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(T_Partisipasi_Tahap)
+      .set({
         tanggal: data.tanggal,
         kode_peringkat: stageKey === 'pemenang' ? data.kode_peringkat : null,
         label_peringkat: stageKey === 'pemenang' ? data.label_peringkat : null,
@@ -685,31 +737,29 @@ export async function resubmitStage(
         diverifikasi_pada: null,
         dilaporkan_oleh: session.idPerisai,
         updated_at: nowEpoch,
-      },
-    });
+      })
+      .where(eq(T_Partisipasi_Tahap.id_tahap, existingStage.id_tahap));
 
-    await tx.t_Partisipasi_Berkas.deleteMany({
-      where: { id_tahap: existingStage.id_tahap },
-    });
+    await tx
+      .delete(T_Partisipasi_Berkas)
+      .where(eq(T_Partisipasi_Berkas.id_tahap, existingStage.id_tahap));
 
-    for (let i = 0; i < data.berkas.length; i++) {
-      const berkas = data.berkas[i];
-      if (!berkas) continue;
-      await tx.t_Partisipasi_Berkas.create({
-        data: {
+    if (data.berkas.length > 0) {
+      await tx.insert(T_Partisipasi_Berkas).values(
+        data.berkas.map((berkas, i) => ({
           id_tahap: existingStage.id_tahap,
           id_media: berkas.id_media,
           jenis_berkas: berkas.jenis_berkas,
           urutan: i,
           created_at: nowEpoch,
-        },
-      });
+        })),
+      );
     }
 
-    await tx.t_Partisipasi_Lomba.update({
-      where: { id_partisipasi: partisipasi.id_partisipasi },
-      data: { updated_at: nowEpoch },
-    });
+    await tx
+      .update(T_Partisipasi_Lomba)
+      .set({ updated_at: nowEpoch })
+      .where(eq(T_Partisipasi_Lomba.id_partisipasi, partisipasi.id_partisipasi));
 
     await writeAuditLog({
       db: tx,

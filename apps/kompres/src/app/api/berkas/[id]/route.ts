@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getDb } from '@perisai/db';
+import { count, eq, getDb, T_Media, T_Partisipasi_Berkas } from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import {
   canReadPrivateMedia,
@@ -25,7 +25,7 @@ export async function GET(
   }
 
   const db = getDb();
-  const media = await db.t_Media.findUnique({ where: { id_media: id } });
+  const [media] = await db.select().from(T_Media).where(eq(T_Media.id_media, id)).limit(1);
   if (!media) {
     return NextResponse.json({ error: 'Berkas tidak ditemukan.' }, { status: 404 });
   }
@@ -93,17 +93,19 @@ export async function DELETE(
 
   const { id } = await context.params;
   const db = getDb();
-  const media = await db.t_Media.findUnique({
-    where: { id_media: id },
-    include: { _count: { select: { T_Partisipasi_Berkas: true } } },
-  });
+  const [media] = await db.select().from(T_Media).where(eq(T_Media.id_media, id)).limit(1);
 
   if (!media) {
     return NextResponse.json({ error: 'Berkas tidak ditemukan.' }, { status: 404 });
   }
 
+  const [usageRow] = await db
+    .select({ total: count() })
+    .from(T_Partisipasi_Berkas)
+    .where(eq(T_Partisipasi_Berkas.id_media, id));
+
   // TODO(open_decision:media_restrict): lindungi bukti lomba dari penghapusan selama masih dirujuk
-  if (media._count.T_Partisipasi_Berkas > 0) {
+  if ((usageRow?.total ?? 0) > 0) {
     return NextResponse.json(
       { error: 'Media dipakai sebagai bukti lomba dan tidak dapat dihapus.' },
       { status: 409 },
@@ -111,7 +113,7 @@ export async function DELETE(
   }
 
   const visibility = inferVisibilityFromKey(media.kunci_penyimpanan);
-  await db.t_Media.delete({ where: { id_media: id } });
+  await db.delete(T_Media).where(eq(T_Media.id_media, id));
   await getStorageDriver()
     .delete({ key: media.kunci_penyimpanan, visibility })
     .catch(() => undefined);

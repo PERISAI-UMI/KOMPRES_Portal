@@ -1,4 +1,13 @@
-import { getDb } from '@perisai/db';
+import {
+  asc,
+  desc,
+  getDb,
+  inArray,
+  M_Mentor,
+  sql,
+  T_Sesi_Pendampingan,
+  T_Tugas_Pendampingan,
+} from '@perisai/db';
 import {
   getActivePeriodCached,
   listActiveCategoriesCached,
@@ -115,18 +124,20 @@ async function attachSessionsAndTasks(
   const db = getDb();
   const ids = reqRows.map((r) => Number(r.id_pendampingan));
 
-  const sessionsRaw = await db.t_Sesi_Pendampingan.findMany({
-    where: { id_pendampingan: { in: ids } },
-    orderBy: [{ pertemuan_ke: 'asc' }, { tanggal_waktu: 'asc' }],
-  });
+  const sessionsRaw = await db
+    .select()
+    .from(T_Sesi_Pendampingan)
+    .where(inArray(T_Sesi_Pendampingan.id_pendampingan, ids))
+    .orderBy(asc(T_Sesi_Pendampingan.pertemuan_ke), asc(T_Sesi_Pendampingan.tanggal_waktu));
 
   const sessionIds = sessionsRaw.map((s) => s.id_sesi_pendampingan);
   const tasksRaw =
     sessionIds.length > 0
-      ? await db.t_Tugas_Pendampingan.findMany({
-          where: { id_sesi_pendampingan: { in: sessionIds } },
-          orderBy: [{ tenggat: 'asc' }, { id_tugas: 'asc' }],
-        })
+      ? await db
+          .select()
+          .from(T_Tugas_Pendampingan)
+          .where(inArray(T_Tugas_Pendampingan.id_sesi_pendampingan, sessionIds))
+          .orderBy(asc(T_Tugas_Pendampingan.tenggat), asc(T_Tugas_Pendampingan.id_tugas))
       : [];
 
   const tasksBySession = new Map<number, MentoringTaskItem[]>();
@@ -205,7 +216,7 @@ export async function getMemberMentoringData(idPerisai: string) {
 
   const db = getDb();
   const [reqRows, partRows] = await Promise.all([
-    db.$queryRaw<RawRequestRow[]>`
+    db.all<RawRequestRow>(sql`
       SELECT
         pd.id_pendampingan,
         pd.id_pengaju,
@@ -229,8 +240,8 @@ export async function getMemberMentoringData(idPerisai: string) {
       LEFT JOIN M_Mentor mt ON mt.id_mentor = pd.id_mentor
       WHERE pd.id_periode = ${periode.id_periode} AND pd.id_pengaju = ${idPerisai}
       ORDER BY pd.created_at DESC
-    `,
-    db.$queryRaw<Array<{ id_partisipasi: number | bigint; judul_kompetisi: string }>>`
+    `),
+    db.all<{ id_partisipasi: number | bigint; judul_kompetisi: string }>(sql`
       SELECT p.id_partisipasi, p.judul_kompetisi
       FROM T_Partisipasi_Lomba p
       WHERE p.id_periode = ${periode.id_periode}
@@ -244,7 +255,7 @@ export async function getMemberMentoringData(idPerisai: string) {
         )
       ORDER BY p.created_at DESC
       LIMIT 20
-    `,
+    `),
   ]);
 
   const requests = await attachSessionsAndTasks(reqRows);
@@ -277,10 +288,8 @@ export async function getAdminMentoringData() {
 
   const db = getDb();
   const [mentorsRaw, reqRows] = await Promise.all([
-    db.m_Mentor.findMany({
-      orderBy: [{ is_active: 'desc' }, { nama_mentor: 'asc' }],
-    }),
-    db.$queryRaw<RawRequestRow[]>`
+    db.select().from(M_Mentor).orderBy(desc(M_Mentor.is_active), asc(M_Mentor.nama_mentor)),
+    db.all<RawRequestRow>(sql`
       SELECT
         pd.id_pendampingan,
         pd.id_pengaju,
@@ -312,7 +321,7 @@ export async function getAdminMentoringData() {
           ELSE 4
         END ASC,
         pd.created_at DESC
-    `,
+    `),
   ]);
 
   const requests = await attachSessionsAndTasks(reqRows);

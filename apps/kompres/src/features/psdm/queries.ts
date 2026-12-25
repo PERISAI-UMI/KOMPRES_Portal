@@ -1,4 +1,4 @@
-import { getDb } from '@perisai/db';
+import { getDb, sql } from '@perisai/db';
 import type { ParticipationStage } from '@/features/partisipasi/schema';
 
 export interface PendingCustomPointStage {
@@ -74,7 +74,7 @@ export async function getPsdmCustomPointsData(): Promise<{
   const db = getDb();
 
   const [pendingRows, memberRows, recentRows] = await Promise.all([
-    db.$queryRaw<RawPendingStageRow[]>`
+    db.all<RawPendingStageRow>(sql`
       SELECT
         t.id_tahap,
         p.id_partisipasi,
@@ -98,8 +98,8 @@ export async function getPsdmCustomPointsData(): Promise<{
         AND t.status_poin = 'menunggu_penetapan'
       ORDER BY t.diverifikasi_pada ASC, t.id_tahap ASC
       LIMIT 100
-    `,
-    db.$queryRaw<RawMemberRow[]>`
+    `),
+    db.all<RawMemberRow>(sql`
       SELECT pa.id_partisipasi, pa.id_perisai, pa.nama_anggota, pa.peran
       FROM T_Partisipasi_Anggota pa
       WHERE pa.id_partisipasi IN (
@@ -109,8 +109,8 @@ export async function getPsdmCustomPointsData(): Promise<{
           AND status_poin = 'menunggu_penetapan'
       )
       ORDER BY pa.peran DESC, pa.id_partisipasi_anggota ASC
-    `,
-    db.$queryRaw<RawRecentDecisionRow[]>`
+    `),
+    db.all<RawRecentDecisionRow>(sql`
       SELECT
         pl.id_poin,
         pl.id_tahap,
@@ -127,7 +127,7 @@ export async function getPsdmCustomPointsData(): Promise<{
       WHERE pl.jenis_poin = 'penetapan_psdm'
       ORDER BY pl.created_at DESC, pl.id_poin DESC
       LIMIT 20
-    `,
+    `),
   ]);
 
   const membersByPart = new Map<number, PendingCustomPointStage['members']>();

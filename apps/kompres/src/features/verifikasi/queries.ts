@@ -1,5 +1,24 @@
 import { formatInTimeZone } from 'date-fns-tz';
-import { getDb, Prisma } from '@perisai/db';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getDb,
+  M_Anggota,
+  M_Capaian_Lomba,
+  M_Departemen,
+  M_Kategori_Lomba,
+  M_Periode,
+  ne,
+  sql,
+  T_Media,
+  T_Partisipasi_Anggota,
+  T_Partisipasi_Berkas,
+  T_Partisipasi_Lomba,
+  T_Partisipasi_Tahap,
+  T_Poin_Lomba,
+} from '@perisai/db';
 import type { VerificationStatus } from '@/components/ui/status-badge';
 import type { ParticipationStage } from '@/features/partisipasi/schema';
 import { buildRecentMonthBuckets, epochToWitaMonthKey } from '@/lib/charts';
@@ -119,12 +138,12 @@ export async function getKompresDashboardStats(verifierPrn: string) {
     deptRows,
     statusStageRows,
   ] = await Promise.all([
-    db.$queryRaw<Array<{ pending_cnt: number | bigint; monthly_cnt: number | bigint }>>`
+    db.all<{ pending_cnt: number | bigint; monthly_cnt: number | bigint }>(sql`
       SELECT
         (SELECT COUNT(*) FROM T_Partisipasi_Tahap WHERE status_verifikasi = 'menunggu') AS pending_cnt,
         (SELECT COUNT(*) FROM T_Partisipasi_Lomba WHERE created_at >= ${monthStartEpoch}) AS monthly_cnt
-    `,
-    db.$queryRaw<RawClosingSoonRow[]>`
+    `),
+    db.all<RawClosingSoonRow>(sql`
       SELECT c.id_kompetisi, c.slug, c.nama_kompetisi, c.penyelenggara, c.tingkat,
              COALESCE(k.nama_kategori, c.kategori) AS kategori_label,
              c.deadline_pendaftaran
@@ -135,8 +154,8 @@ export async function getKompresDashboardStats(verifierPrn: string) {
         AND c.deadline_pendaftaran <= ${sevenDaysAhead}
       ORDER BY c.deadline_pendaftaran ASC
       LIMIT 5
-    `,
-    db.$queryRaw<RawQueueRow[]>`
+    `),
+    db.all<RawQueueRow>(sql`
       SELECT
         t.id_tahap,
         p.id_partisipasi,
@@ -162,13 +181,13 @@ export async function getKompresDashboardStats(verifierPrn: string) {
       WHERE t.status_verifikasi = 'menunggu'
       ORDER BY t.created_at ASC
       LIMIT 5
-    `,
-    db.$queryRaw<RawStageCreatedRow[]>`
+    `),
+    db.all<RawStageCreatedRow>(sql`
       SELECT created_at, status_verifikasi
       FROM T_Partisipasi_Tahap
       WHERE created_at >= ${earliestEpoch}
-    `,
-    db.$queryRaw<RawDeptCountRow[]>`
+    `),
+    db.all<RawDeptCountRow>(sql`
       SELECT
         d.id_departemen,
         d.nama_departemen,
@@ -179,12 +198,12 @@ export async function getKompresDashboardStats(verifierPrn: string) {
       WHERE d.is_active = 1
       GROUP BY d.id_departemen, d.nama_departemen, d.singkatan
       ORDER BY total DESC, d.urutan ASC
-    `,
-    db.$queryRaw<RawStatusStageCountRow[]>`
+    `),
+    db.all<RawStatusStageCountRow>(sql`
       SELECT status_verifikasi, tahap, COUNT(*) AS cnt
       FROM T_Partisipasi_Tahap
       GROUP BY status_verifikasi, tahap
-    `,
+    `),
   ]);
 
   const trendMap = new Map(
@@ -259,24 +278,24 @@ export async function listVerificationQueue(params: {
   const db = getDb();
   const status = params.status ?? 'menunggu';
 
-  const conditions: Prisma.Sql[] = [Prisma.sql`t.status_verifikasi = ${status}`];
+  const conditions = [sql`t.status_verifikasi = ${status}`];
   if (params.tahap) {
-    conditions.push(Prisma.sql`t.tahap = ${params.tahap}`);
+    conditions.push(sql`t.tahap = ${params.tahap}`);
   }
   if (params.idDepartemen) {
-    conditions.push(Prisma.sql`p.id_departemen = ${params.idDepartemen}`);
+    conditions.push(sql`p.id_departemen = ${params.idDepartemen}`);
   }
 
-  const whereClause = Prisma.join(conditions, ' AND ');
+  const whereClause = sql.join(conditions, sql` AND `);
   const orderClause =
     status === 'menunggu'
-      ? Prisma.sql`t.created_at ASC`
-      : Prisma.sql`t.diverifikasi_pada DESC, t.id_tahap DESC`;
+      ? sql`t.created_at ASC`
+      : sql`t.diverifikasi_pada DESC, t.id_tahap DESC`;
 
   // 1 RTT paralel dengan departemen dari cache + 1 SQL JOIN antrean
   const [departments, rows, pendingRows] = await Promise.all([
     listActiveDepartmentsCached(),
-    db.$queryRaw<RawQueueRow[]>`
+    db.all<RawQueueRow>(sql`
       SELECT
         t.id_tahap,
         p.id_partisipasi,
@@ -302,10 +321,10 @@ export async function listVerificationQueue(params: {
       WHERE ${whereClause}
       ORDER BY ${orderClause}
       LIMIT 100
-    `,
-    db.$queryRaw<Array<{ cnt: number | bigint }>>`
+    `),
+    db.all<{ cnt: number | bigint }>(sql`
       SELECT COUNT(*) AS cnt FROM T_Partisipasi_Tahap WHERE status_verifikasi = 'menunggu'
-    `,
+    `),
   ]);
 
   const items: VerificationQueueRow[] = rows.map((row) =>
@@ -317,73 +336,92 @@ export async function listVerificationQueue(params: {
 
 export async function getVerificationDetail(idTahap: number, verifierPrn: string) {
   const db = getDb();
-  const [stage, capaianList] = await Promise.all([
-    db.t_Partisipasi_Tahap.findUnique({
-      where: { id_tahap: idTahap },
-      include: {
-        M_Capaian_Lomba: true,
-        T_Partisipasi_Berkas: {
-          orderBy: [{ jenis_berkas: 'asc' }, { urutan: 'asc' }],
-          include: {
-            T_Media: {
-              select: {
-                id_media: true,
-                nama_berkas: true,
-                url: true,
-                tipe_mime: true,
-                ukuran_byte: true,
-              },
-            },
-          },
-        },
-        T_Partisipasi_Lomba: {
-          include: {
-            M_Periode: { select: { nama_periode: true } },
-            M_Departemen: { select: { nama_departemen: true } },
-            M_Kategori_Lomba: { select: { nama_kategori: true, is_utama: true } },
-            M_Anggota: { select: { nama_lengkap: true } },
-            T_Partisipasi_Anggota: {
-              orderBy: [{ peran: 'desc' }, { id_partisipasi_anggota: 'asc' }],
-            },
-          },
-        },
-      },
-    }),
-    db.m_Capaian_Lomba.findMany({
-      where: { is_active: 1, is_v1: 1 },
-      orderBy: [{ urutan: 'asc' }, { id_capaian: 'asc' }],
-      select: {
-        id_capaian: true,
-        kode: true,
-        nama: true,
-        tahap: true,
-        poin: true,
-        sop_ref: true,
-      },
-    }),
+  const [stageRows, berkasRows, capaianList] = await Promise.all([
+    db
+      .select({
+        stage: T_Partisipasi_Tahap,
+        partisipasi: T_Partisipasi_Lomba,
+        periode_nama: M_Periode.nama_periode,
+        departemen_nama: M_Departemen.nama_departemen,
+        kategori_nama: M_Kategori_Lomba.nama_kategori,
+        kategori_is_utama: M_Kategori_Lomba.is_utama,
+        pelapor_nama: M_Anggota.nama_lengkap,
+      })
+      .from(T_Partisipasi_Tahap)
+      .innerJoin(
+        T_Partisipasi_Lomba,
+        eq(T_Partisipasi_Lomba.id_partisipasi, T_Partisipasi_Tahap.id_partisipasi),
+      )
+      .innerJoin(M_Periode, eq(M_Periode.id_periode, T_Partisipasi_Lomba.id_periode))
+      .leftJoin(M_Departemen, eq(M_Departemen.id_departemen, T_Partisipasi_Lomba.id_departemen))
+      .leftJoin(M_Kategori_Lomba, eq(M_Kategori_Lomba.id_kategori, T_Partisipasi_Lomba.id_kategori))
+      .leftJoin(M_Anggota, eq(M_Anggota.id_perisai, T_Partisipasi_Lomba.id_pelapor))
+      .where(eq(T_Partisipasi_Tahap.id_tahap, idTahap))
+      .limit(1),
+    db
+      .select({
+        id_berkas: T_Partisipasi_Berkas.id_berkas,
+        jenis_berkas: T_Partisipasi_Berkas.jenis_berkas,
+        id_media: T_Media.id_media,
+        nama_berkas: T_Media.nama_berkas,
+        url: T_Media.url,
+        tipe_mime: T_Media.tipe_mime,
+        ukuran_byte: T_Media.ukuran_byte,
+      })
+      .from(T_Partisipasi_Berkas)
+      .innerJoin(T_Media, eq(T_Media.id_media, T_Partisipasi_Berkas.id_media))
+      .where(eq(T_Partisipasi_Berkas.id_tahap, idTahap))
+      .orderBy(asc(T_Partisipasi_Berkas.jenis_berkas), asc(T_Partisipasi_Berkas.urutan)),
+    db
+      .select({
+        id_capaian: M_Capaian_Lomba.id_capaian,
+        kode: M_Capaian_Lomba.kode,
+        nama: M_Capaian_Lomba.nama,
+        tahap: M_Capaian_Lomba.tahap,
+        poin: M_Capaian_Lomba.poin,
+        sop_ref: M_Capaian_Lomba.sop_ref,
+      })
+      .from(M_Capaian_Lomba)
+      .where(and(eq(M_Capaian_Lomba.is_active, 1), eq(M_Capaian_Lomba.is_v1, 1)))
+      .orderBy(asc(M_Capaian_Lomba.urutan), asc(M_Capaian_Lomba.id_capaian)),
   ]);
 
-  if (!stage) return null;
+  const base = stageRows[0];
+  if (!base) return null;
 
-  const p = stage.T_Partisipasi_Lomba;
+  const stage = base.stage;
+  const p = base.partisipasi;
 
-  // Cek apakah bonus ketua tim sudah diberikan pada tahap lain di partisipasi yang sama
-  const bonusOnOtherStage = await db.t_Poin_Lomba.findFirst({
-    where: {
-      id_partisipasi: p.id_partisipasi,
-      jenis_poin: 'bonus_ketua_tim',
-      id_tahap: { not: stage.id_tahap },
-    },
-    select: { id_poin: true },
-  });
+  const [memberRows, bonusRows] = await Promise.all([
+    db
+      .select({
+        id_perisai: T_Partisipasi_Anggota.id_perisai,
+        nama_anggota: T_Partisipasi_Anggota.nama_anggota,
+        peran: T_Partisipasi_Anggota.peran,
+      })
+      .from(T_Partisipasi_Anggota)
+      .where(eq(T_Partisipasi_Anggota.id_partisipasi, p.id_partisipasi))
+      .orderBy(desc(T_Partisipasi_Anggota.peran), asc(T_Partisipasi_Anggota.id_partisipasi_anggota)),
+    db
+      .select({ id_poin: T_Poin_Lomba.id_poin })
+      .from(T_Poin_Lomba)
+      .where(
+        and(
+          eq(T_Poin_Lomba.id_partisipasi, p.id_partisipasi),
+          eq(T_Poin_Lomba.jenis_poin, 'bonus_ketua_tim'),
+          ne(T_Poin_Lomba.id_tahap, stage.id_tahap),
+        ),
+      )
+      .limit(1),
+  ]);
 
   const isSelfInvolved = isVerifierInvolved({
     verifierPrn,
     idPelapor: p.id_pelapor,
-    memberPrns: p.T_Partisipasi_Anggota.map((a) => a.id_perisai),
+    memberPrns: memberRows.map((a) => a.id_perisai),
   });
 
-  const isKategoriUtama = p.M_Kategori_Lomba?.is_utama === 1;
+  const isKategoriUtama = base.kategori_is_utama === 1;
   const suggestedCode = suggestCapaianCode({
     tahap: stage.tahap as ParticipationStage,
     tingkat: p.tingkat,
@@ -415,28 +453,16 @@ export async function getVerificationDetail(idTahap: number, verifierPrn: string
     tingkat: p.tingkat,
     jenis_peserta: p.jenis_peserta,
     jenis_kegiatan: p.jenis_kegiatan,
-    kategoriLabel: p.M_Kategori_Lomba?.nama_kategori ?? p.kategori_lain ?? 'Lainnya',
+    kategoriLabel: base.kategori_nama ?? p.kategori_lain ?? 'Lainnya',
     isKategoriUtama,
-    periodeNama: p.M_Periode.nama_periode,
-    departemenNama: p.M_Departemen?.nama_departemen ?? 'Pengurus Inti',
-    pelaporNama: p.M_Anggota?.nama_lengkap ?? 'Pengurus',
-    members: p.T_Partisipasi_Anggota.map((a) => ({
-      id_perisai: a.id_perisai,
-      nama_anggota: a.nama_anggota,
-      peran: a.peran,
-    })),
-    berkas: stage.T_Partisipasi_Berkas.map((b) => ({
-      id_berkas: b.id_berkas,
-      jenis_berkas: b.jenis_berkas,
-      id_media: b.T_Media.id_media,
-      nama_berkas: b.T_Media.nama_berkas,
-      url: b.T_Media.url,
-      tipe_mime: b.T_Media.tipe_mime,
-      ukuran_byte: b.T_Media.ukuran_byte,
-    })),
+    periodeNama: base.periode_nama,
+    departemenNama: base.departemen_nama ?? 'Pengurus Inti',
+    pelaporNama: base.pelapor_nama ?? 'Pengurus',
+    members: memberRows,
+    berkas: berkasRows,
     capaianOptions: capaianList,
     suggestedCapaianId: stage.id_capaian ?? suggestedCapaian?.id_capaian ?? null,
-    alreadyHasTeamLeaderBonus: Boolean(bonusOnOtherStage),
+    alreadyHasTeamLeaderBonus: bonusRows.length > 0,
     isSelfInvolved,
   };
 }

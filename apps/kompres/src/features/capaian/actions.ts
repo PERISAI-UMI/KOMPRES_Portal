@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { getDb } from '@perisai/db';
+import { eq, getDb, M_Capaian_Lomba } from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
@@ -46,10 +46,11 @@ export async function saveCapaian(
   const db = getDb();
   const nowEpoch = Math.floor(Date.now() / 1000);
 
-  const duplicate = await db.m_Capaian_Lomba.findUnique({
-    where: { kode: data.kode },
-    select: { id_capaian: true },
-  });
+  const [duplicate] = await db
+    .select({ id_capaian: M_Capaian_Lomba.id_capaian })
+    .from(M_Capaian_Lomba)
+    .where(eq(M_Capaian_Lomba.kode, data.kode))
+    .limit(1);
   if (duplicate && duplicate.id_capaian !== data.id_capaian) {
     return {
       ok: false,
@@ -58,16 +59,18 @@ export async function saveCapaian(
   }
 
   const saved = await db
-    .$transaction(async (tx) => {
+    .transaction(async (tx) => {
       if (data.id_capaian) {
-        const existing = await tx.m_Capaian_Lomba.findUnique({
-          where: { id_capaian: data.id_capaian },
-        });
+        const [existing] = await tx
+          .select()
+          .from(M_Capaian_Lomba)
+          .where(eq(M_Capaian_Lomba.id_capaian, data.id_capaian))
+          .limit(1);
         if (!existing) throw new Error('NOT_FOUND');
 
-        const updated = await tx.m_Capaian_Lomba.update({
-          where: { id_capaian: data.id_capaian },
-          data: {
+        const [updated] = await tx
+          .update(M_Capaian_Lomba)
+          .set({
             kode: data.kode,
             nama: data.nama,
             tahap: data.tahap,
@@ -79,8 +82,11 @@ export async function saveCapaian(
             is_active: data.is_active ? 1 : 0,
             diperbarui_oleh: session.idPerisai,
             updated_at: nowEpoch,
-          },
-        });
+          })
+          .where(eq(M_Capaian_Lomba.id_capaian, data.id_capaian))
+          .returning();
+
+        if (!updated) throw new Error('NOT_FOUND');
 
         await writeAuditLog({
           db: tx,
@@ -115,8 +121,9 @@ export async function saveCapaian(
         return updated;
       }
 
-      const created = await tx.m_Capaian_Lomba.create({
-        data: {
+      const [created] = await tx
+        .insert(M_Capaian_Lomba)
+        .values({
           kode: data.kode,
           nama: data.nama,
           tahap: data.tahap,
@@ -129,8 +136,10 @@ export async function saveCapaian(
           diperbarui_oleh: session.idPerisai,
           created_at: nowEpoch,
           updated_at: nowEpoch,
-        },
-      });
+        })
+        .returning();
+
+      if (!created) throw new Error('CREATE_FAILED');
 
       await writeAuditLog({
         db: tx,

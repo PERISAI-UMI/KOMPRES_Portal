@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getDb } from '@perisai/db';
+import { getDb, sql } from '@perisai/db';
 import { getCurrentSession } from '@/lib/auth/session';
 import { cachedQuery } from '@/lib/cache';
 
@@ -30,7 +30,7 @@ export async function GET() {
     LIVE_NOTIFICATION_CACHE_TTL_MS,
     async () => {
       const db = getDb();
-      const latestRows = await db.$queryRaw<RawUnreadItem[]>`
+      const latestRows = await db.all<RawUnreadItem>(sql`
         SELECT
           id_notifikasi,
           COUNT(*) OVER () AS unread_count,
@@ -44,7 +44,7 @@ export async function GET() {
           AND dibaca_pada IS NULL
         ORDER BY created_at DESC, id_notifikasi DESC
         LIMIT 5
-      `;
+      `);
 
       return {
         unreadCount: Number(latestRows[0]?.unread_count ?? 0),

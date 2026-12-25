@@ -1,4 +1,4 @@
-import { getDb } from '@perisai/db';
+import { getDb, sql } from '@perisai/db';
 import type { PointSource } from '@/components/ui/points-ledger-row';
 import type { VerificationStatus } from '@/components/ui/status-badge';
 import {
@@ -50,7 +50,7 @@ async function getLeaderboardSnapshot(idPeriode: number): Promise<LeaderboardSna
   return cachedQuery(`points:leaderboard:${idPeriode}`, LEADERBOARD_CACHE_TTL_MS, async () => {
     const db = getDb();
     // 1 kueri SQL CTE menggantikan 5 kueri terpisah ke Turso
-    const rows = await db.$queryRaw<RawLeaderboardRow[]>`
+    const rows = await db.all<RawLeaderboardRow>(sql`
       WITH abs AS (
         SELECT a.id_perisai, COALESCE(SUM(a.poin_didapat), 0) AS pts
         FROM T_Absensi a
@@ -89,7 +89,7 @@ async function getLeaderboardSnapshot(idPeriode: number): Promise<LeaderboardSna
       LEFT JOIN lomba ON lomba.id_perisai = m.id_perisai
       LEFT JOIN sanksi ON sanksi.id_perisai = m.id_perisai
       WHERE m.status = 'aktif' AND m.deleted_at IS NULL
-    `;
+    `);
 
     const rowsByPrn = new Map<
       string,
@@ -208,37 +208,37 @@ export async function getCombinedPointsHistory(
 
   const [absensiRows, pdhRows, lombaRows, sanksiRows] = await Promise.all([
     needKegiatan
-      ? db.$queryRaw<RawAbsensiHistory[]>`
+      ? db.all<RawAbsensiHistory>(sql`
           SELECT a.id_absensi, k.nama_kegiatan, a.status, a.poin_didapat, k.waktu_mulai, a.dicatat_pada
           FROM T_Absensi a
           JOIN T_Kegiatan k ON k.id_kegiatan = a.id_kegiatan
           WHERE a.id_perisai = ${idPerisai} AND k.id_periode = ${periode.id_periode}
           ORDER BY a.dicatat_pada DESC
           LIMIT 100
-        `
+        `)
       : Promise.resolve([]),
     needPdh
-      ? db.$queryRaw<RawPdhHistory[]>`
+      ? db.all<RawPdhHistory>(sql`
           SELECT c.id_catatan_pdh, s.judul, c.status, c.catatan, c.poin_didapat, c.dicatat_pada
           FROM T_Catatan_PDH c
           JOIN T_Sesi_PDH s ON s.id_sesi_pdh = c.id_sesi_pdh
           WHERE c.id_perisai = ${idPerisai} AND s.id_periode = ${periode.id_periode} AND s.is_skipped = 0
           ORDER BY c.dicatat_pada DESC
           LIMIT 100
-        `
+        `)
       : Promise.resolve([]),
     needLomba
-      ? db.$queryRaw<RawLombaHistory[]>`
+      ? db.all<RawLombaHistory>(sql`
           SELECT p.id_poin, p.jenis_poin, p.poin_didapat, p.keterangan, p.created_at, t.tahap
           FROM T_Poin_Lomba p
           JOIN T_Partisipasi_Tahap t ON t.id_tahap = p.id_tahap
           WHERE p.id_perisai = ${idPerisai} AND p.id_periode = ${periode.id_periode}
           ORDER BY p.created_at DESC
           LIMIT 100
-        `
+        `)
       : Promise.resolve([]),
     needLomba
-      ? db.$queryRaw<RawSanksiHistory[]>`
+      ? db.all<RawSanksiHistory>(sql`
           SELECT r.id_rapor, s.judul AS judul_sesi, r.poin_sanksi, r.sanksi_diterapkan_pada, r.updated_at
           FROM T_Monev_Rapor r
           JOIN T_Monev_Sesi s ON s.id_sesi = r.id_sesi
@@ -247,7 +247,7 @@ export async function getCombinedPointsHistory(
             AND r.poin_sanksi < 0
           ORDER BY COALESCE(r.sanksi_diterapkan_pada, r.updated_at) DESC
           LIMIT 50
-        `
+        `)
       : Promise.resolve([]),
   ]);
 
@@ -373,7 +373,7 @@ export async function getHomeDashboardData(idPerisai: string) {
   const [pointsSummary, featuredRows, upcomingOpps, unreadRows, recentPointEvents, treatmentBanner] =
     await Promise.all([
       getCombinedPointsSummary(idPerisai),
-      db.$queryRaw<RawFeaturedStageRow[]>`
+      db.all<RawFeaturedStageRow>(sql`
       WITH latest AS (
         SELECT p.id_partisipasi, p.judul_kompetisi, p.tingkat,
                COALESCE(k.nama_kategori, p.kategori_lain, 'Lainnya') AS kategori_label
@@ -391,8 +391,8 @@ export async function getHomeDashboardData(idPerisai: string) {
              t.tahap, t.status_verifikasi, t.label_peringkat
       FROM latest l
       JOIN T_Partisipasi_Tahap t ON t.id_partisipasi = l.id_partisipasi
-    `,
-      db.$queryRaw<RawUpcomingOppRow[]>`
+    `),
+      db.all<RawUpcomingOppRow>(sql`
       SELECT c.id_kompetisi, c.slug, c.nama_kompetisi, c.penyelenggara, c.tingkat,
              COALESCE(k.nama_kategori, c.kategori) AS kategori_label,
              c.deadline_pendaftaran
@@ -401,14 +401,14 @@ export async function getHomeDashboardData(idPerisai: string) {
       WHERE c.status = 'published' AND c.deadline_pendaftaran >= ${nowEpoch}
       ORDER BY c.deadline_pendaftaran ASC
       LIMIT 4
-    `,
-      db.$queryRaw<Array<{ cnt: number | bigint }>>`
+    `),
+      db.all<{ cnt: number | bigint }>(sql`
       SELECT COUNT(*) AS cnt
       FROM T_Notifikasi
       WHERE id_perisai = ${idPerisai} AND kanal = 'portal' AND dibaca_pada IS NULL
-    `,
+    `),
       activePeriodeId > 0
-        ? db.$queryRaw<RawMonthlyPointEvent[]>`
+        ? db.all<RawMonthlyPointEvent>(sql`
             SELECT 'lomba' AS src, p.poin_didapat AS pts, p.created_at AS ts
             FROM T_Poin_Lomba p
             WHERE p.id_perisai = ${idPerisai} AND p.id_periode = ${activePeriodeId} AND p.created_at >= ${earliestEpoch}
@@ -422,7 +422,7 @@ export async function getHomeDashboardData(idPerisai: string) {
             FROM T_Catatan_PDH c
             JOIN T_Sesi_PDH s ON s.id_sesi_pdh = c.id_sesi_pdh
             WHERE c.id_perisai = ${idPerisai} AND s.id_periode = ${activePeriodeId} AND s.is_skipped = 0 AND c.dicatat_pada >= ${earliestEpoch}
-          `
+          `)
         : Promise.resolve([]),
       getMemberTreatmentBanner(idPerisai),
     ]);
@@ -520,7 +520,7 @@ export async function getMemberProfileData(idPerisai: string) {
 
   // 3 kueri SQL JOIN paralel (1 RTT total) menggantikan 10+ kueri nested Prisma
   const [profileRows, participationRows, certRows] = await Promise.all([
-    db.$queryRaw<RawProfileRow[]>`
+    db.all<RawProfileRow>(sql`
       SELECT
         m.id_perisai,
         m.nama_lengkap,
@@ -541,8 +541,8 @@ export async function getMemberProfileData(idPerisai: string) {
       LEFT JOIN M_Jabatan jb ON jb.id_jabatan = kp.id_jabatan
       WHERE m.id_perisai = ${idPerisai}
       LIMIT 1
-    `,
-    db.$queryRaw<RawProfileParticipationRow[]>`
+    `),
+    db.all<RawProfileParticipationRow>(sql`
       SELECT
         p.id_partisipasi,
         p.judul_kompetisi,
@@ -566,8 +566,8 @@ export async function getMemberProfileData(idPerisai: string) {
          )
       ORDER BY p.updated_at DESC, p.id_partisipasi DESC
       LIMIT 10
-    `,
-    db.$queryRaw<RawProfileCertRow[]>`
+    `),
+    db.all<RawProfileCertRow>(sql`
       SELECT
         b.id_berkas,
         p.id_partisipasi,
@@ -593,7 +593,7 @@ export async function getMemberProfileData(idPerisai: string) {
           )
         )
       ORDER BY b.created_at DESC
-    `,
+    `),
   ]);
 
   const anggota = profileRows[0];

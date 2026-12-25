@@ -2,7 +2,20 @@
 
 import crypto from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import { getDb, type Prisma } from '@perisai/db';
+import {
+  and,
+  eq,
+  getDb,
+  inArray,
+  isNotNull,
+  isNull,
+  M_Anggota,
+  M_Periode,
+  sql,
+  T_Kepengurusan,
+  T_Notifikasi,
+  T_Partisipasi_Anggota,
+} from '@perisai/db';
 import { hasPermission } from '@perisai/permissions';
 import { writeAuditLog } from '@/lib/audit';
 import { getCurrentSession, hasKompresDocumentAuthority } from '@/lib/auth/session';
@@ -14,7 +27,7 @@ import {
   type MarkEmailProblemInput,
 } from './schema';
 import { EMAIL_PROBLEM_KIND, processEmailQueue, type ProcessQueueSummary } from './worker';
-import { insertNotificationsIgnoreDuplicates } from './outbox';
+import { insertNotificationsIgnoreDuplicates, type NotificationOutboxInput } from './outbox';
 
 export type NotificationActionResult<T = undefined> =
   { ok: true; data: T } | { ok: false; error: string };
@@ -36,15 +49,17 @@ export async function markNotificationRead(
 
   const db = getDb();
   const nowEpoch = Math.floor(Date.now() / 1000);
-  await db.t_Notifikasi.updateMany({
-    where: {
-      id_notifikasi: idNotifikasi,
-      id_perisai: session.idPerisai,
-      kanal: 'portal',
-      dibaca_pada: null,
-    },
-    data: { dibaca_pada: nowEpoch },
-  });
+  await db
+    .update(T_Notifikasi)
+    .set({ dibaca_pada: nowEpoch })
+    .where(
+      and(
+        eq(T_Notifikasi.id_notifikasi, idNotifikasi),
+        eq(T_Notifikasi.id_perisai, session.idPerisai),
+        eq(T_Notifikasi.kanal, 'portal'),
+        isNull(T_Notifikasi.dibaca_pada),
+      ),
+    );
 
   revalidatePath('/notifikasi');
   revalidatePath('/');
@@ -65,19 +80,22 @@ export async function markAllNotificationsRead(): Promise<
 
   const db = getDb();
   const nowEpoch = Math.floor(Date.now() / 1000);
-  const res = await db.t_Notifikasi.updateMany({
-    where: {
-      id_perisai: session.idPerisai,
-      kanal: 'portal',
-      status: 'terkirim',
-      dibaca_pada: null,
-    },
-    data: { dibaca_pada: nowEpoch },
-  });
+  const updatedRows = await db
+    .update(T_Notifikasi)
+    .set({ dibaca_pada: nowEpoch })
+    .where(
+      and(
+        eq(T_Notifikasi.id_perisai, session.idPerisai),
+        eq(T_Notifikasi.kanal, 'portal'),
+        eq(T_Notifikasi.status, 'terkirim'),
+        isNull(T_Notifikasi.dibaca_pada),
+      ),
+    )
+    .returning({ id_notifikasi: T_Notifikasi.id_notifikasi });
 
   revalidatePath('/notifikasi');
   revalidatePath('/');
-  return { ok: true, data: { updated: res.count } };
+  return { ok: true, data: { updated: updatedRows.length } };
 }
 
 /**
@@ -121,47 +139,58 @@ export async function composeNotification(
   // Kumpulkan daftar anggota internal sesuai target_type
   let targetPrns: string[] = [];
   if (data.target_type === 'semua_pengurus') {
-    const all = await db.m_Anggota.findMany({
-      where: { status: 'aktif', deleted_at: null },
-      select: { id_perisai: true },
-    });
+    const all = await db
+      .select({ id_perisai: M_Anggota.id_perisai })
+      .from(M_Anggota)
+      .where(and(eq(M_Anggota.status, 'aktif'), isNull(M_Anggota.deleted_at)));
     targetPrns = all.map((a) => a.id_perisai);
   } else if (data.target_type === 'departemen' && data.id_departemen) {
-    const periode = await db.m_Periode.findFirst({
-      where: { is_active: 1 },
-      select: { id_periode: true },
-    });
+    const [periode] = await db
+      .select({ id_periode: M_Periode.id_periode })
+      .from(M_Periode)
+      .where(eq(M_Periode.is_active, 1))
+      .limit(1);
     if (periode) {
-      const kep = await db.t_Kepengurusan.findMany({
-        where: {
-          id_periode: periode.id_periode,
-          id_departemen: data.id_departemen,
-          status: 'aktif',
-        },
-        select: { id_perisai: true },
-      });
+      const kep = await db
+        .select({ id_perisai: T_Kepengurusan.id_perisai })
+        .from(T_Kepengurusan)
+        .where(
+          and(
+            eq(T_Kepengurusan.id_periode, periode.id_periode),
+            eq(T_Kepengurusan.id_departemen, data.id_departemen),
+            eq(T_Kepengurusan.status, 'aktif'),
+          ),
+        );
       targetPrns = kep.map((k) => k.id_perisai);
     }
   } else if (data.target_type === 'peserta_lomba' && data.id_partisipasi) {
-    const anggotaTim = await db.t_Partisipasi_Anggota.findMany({
-      where: { id_partisipasi: data.id_partisipasi, id_perisai: { not: null } },
-      select: { id_perisai: true },
-    });
+    const anggotaTim = await db
+      .select({ id_perisai: T_Partisipasi_Anggota.id_perisai })
+      .from(T_Partisipasi_Anggota)
+      .where(
+        and(
+          eq(T_Partisipasi_Anggota.id_partisipasi, data.id_partisipasi),
+          isNotNull(T_Partisipasi_Anggota.id_perisai),
+        ),
+      );
     targetPrns = anggotaTim.map((a) => a.id_perisai).filter((v): v is string => v !== null);
   } else if (data.target_type === 'manual') {
     targetPrns = Array.from(new Set(data.selected_prns));
   }
 
+  const uniqueTargetPrns = Array.from(new Set(targetPrns));
   const internalMembers =
-    targetPrns.length > 0
-      ? await db.m_Anggota.findMany({
-          where: {
-            id_perisai: { in: Array.from(new Set(targetPrns)) },
-            status: 'aktif',
-            deleted_at: null,
-          },
-          select: { id_perisai: true, email: true },
-        })
+    uniqueTargetPrns.length > 0
+      ? await db
+          .select({ id_perisai: M_Anggota.id_perisai, email: M_Anggota.email })
+          .from(M_Anggota)
+          .where(
+            and(
+              inArray(M_Anggota.id_perisai, uniqueTargetPrns),
+              eq(M_Anggota.status, 'aktif'),
+              isNull(M_Anggota.deleted_at),
+            ),
+          )
       : [];
 
   const externalList = parseExternalEmailList(data.external_emails_raw).valid;
@@ -172,10 +201,10 @@ export async function composeNotification(
     };
   }
 
-  const problemRows = await db.t_Notifikasi.findMany({
-    where: { jenis: EMAIL_PROBLEM_KIND, status: 'dibatalkan' },
-    select: { email_tujuan: true },
-  });
+  const problemRows = await db
+    .select({ email_tujuan: T_Notifikasi.email_tujuan })
+    .from(T_Notifikasi)
+    .where(and(eq(T_Notifikasi.jenis, EMAIL_PROBLEM_KIND), eq(T_Notifikasi.status, 'dibatalkan')));
   const problemSet = new Set(
     problemRows
       .map((r) => r.email_tujuan?.trim().toLowerCase())
@@ -186,8 +215,8 @@ export async function composeNotification(
   let portalCount = 0;
   let emailQueuedCount = 0;
 
-  await db.$transaction(async (tx) => {
-    const notificationRows: Prisma.T_NotifikasiCreateManyInput[] = [];
+  await db.transaction(async (tx) => {
+    const notificationRows: NotificationOutboxInput[] = [];
     for (const member of internalMembers) {
       notificationRows.push({
         id_perisai: member.id_perisai,
@@ -305,50 +334,49 @@ export async function markEmailProblem(
   const nowEpoch = Math.floor(Date.now() / 1000);
 
   if (data.resolved) {
-    await db.t_Notifikasi.deleteMany({
-      where: { jenis: EMAIL_PROBLEM_KIND, dedup_key: dedupKey },
-    });
+    await db
+      .delete(T_Notifikasi)
+      .where(and(eq(T_Notifikasi.jenis, EMAIL_PROBLEM_KIND), eq(T_Notifikasi.dedup_key, dedupKey)));
   } else {
-    const existing = await db.t_Notifikasi.findFirst({
-      where: { jenis: EMAIL_PROBLEM_KIND, dedup_key: dedupKey },
-      select: { id_notifikasi: true },
-    });
+    const [existing] = await db
+      .select({ id_notifikasi: T_Notifikasi.id_notifikasi })
+      .from(T_Notifikasi)
+      .where(and(eq(T_Notifikasi.jenis, EMAIL_PROBLEM_KIND), eq(T_Notifikasi.dedup_key, dedupKey)))
+      .limit(1);
 
     // Cari id_perisai pemilik email jika belum dikirim eksplisit
     let idPerisai = data.id_perisai;
     if (!idPerisai) {
-      const rows = await db.$queryRaw<Array<{ id_perisai: string }>>`
+      const rows = await db.all<{ id_perisai: string }>(sql`
         SELECT id_perisai FROM M_Anggota WHERE LOWER(email) = ${data.email} LIMIT 1
-      `;
+      `);
       idPerisai = rows[0]?.id_perisai ?? null;
     }
 
     if (existing) {
-      await db.t_Notifikasi.update({
-        where: { id_notifikasi: existing.id_notifikasi },
-        data: {
+      await db
+        .update(T_Notifikasi)
+        .set({
           id_perisai: idPerisai,
           pesan_error: data.alasan,
           isi: data.alasan,
           dibuat_oleh: session.idPerisai,
-        },
-      });
+        })
+        .where(eq(T_Notifikasi.id_notifikasi, existing.id_notifikasi));
     } else {
-      await db.t_Notifikasi.create({
-        data: {
-          id_perisai: idPerisai,
-          email_tujuan: data.email,
-          kanal: 'portal',
-          jenis: EMAIL_PROBLEM_KIND,
-          judul: `Email bermasalah: ${data.email}`,
-          isi: data.alasan,
-          prioritas: 9,
-          status: 'dibatalkan',
-          pesan_error: data.alasan,
-          dedup_key: dedupKey,
-          dibuat_oleh: session.idPerisai,
-          created_at: nowEpoch,
-        },
+      await db.insert(T_Notifikasi).values({
+        id_perisai: idPerisai,
+        email_tujuan: data.email,
+        kanal: 'portal',
+        jenis: EMAIL_PROBLEM_KIND,
+        judul: `Email bermasalah: ${data.email}`,
+        isi: data.alasan,
+        prioritas: 9,
+        status: 'dibatalkan',
+        pesan_error: data.alasan,
+        dedup_key: dedupKey,
+        dibuat_oleh: session.idPerisai,
+        created_at: nowEpoch,
       });
     }
   }
@@ -374,10 +402,16 @@ export async function requeueFailedNotification(
 
   const db = getDb();
   const nowEpoch = Math.floor(Date.now() / 1000);
-  await db.t_Notifikasi.updateMany({
-    where: { id_notifikasi: idNotifikasi, kanal: 'email', status: 'gagal' },
-    data: { status: 'antre', percobaan: 0, jadwal_kirim: nowEpoch, pesan_error: null },
-  });
+  await db
+    .update(T_Notifikasi)
+    .set({ status: 'antre', percobaan: 0, jadwal_kirim: nowEpoch, pesan_error: null })
+    .where(
+      and(
+        eq(T_Notifikasi.id_notifikasi, idNotifikasi),
+        eq(T_Notifikasi.kanal, 'email'),
+        eq(T_Notifikasi.status, 'gagal'),
+      ),
+    );
 
   revalidatePath('/kompres/notifikasi');
   return { ok: true, data: { id_notifikasi: idNotifikasi } };

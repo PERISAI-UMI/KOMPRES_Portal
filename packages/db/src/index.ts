@@ -1,7 +1,34 @@
-import { PrismaLibSql } from '@prisma/adapter-libsql/web';
-import { PrismaClient } from './generated/client';
+import { createClient, type Client } from '@libsql/client/web';
+import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
+import * as schema from './schema';
 
-export * from './generated/client';
+export * from './schema';
+export {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  lte,
+  max,
+  min,
+  ne,
+  notInArray,
+  or,
+  sql,
+  sum,
+} from 'drizzle-orm';
+export type { Client as LibSQLClient } from '@libsql/client/web';
+
+export type AppDatabase = LibSQLDatabase<typeof schema>;
+export type DbOrTx = AppDatabase | Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
 type RuntimeEnv = Record<string, string | undefined>;
 
@@ -27,46 +54,37 @@ export function getRuntimeEnv(name: string): string | undefined {
   return contextValue || undefined;
 }
 
-const globalForPrisma = globalThis as unknown as {
-  prisma?: PrismaClient;
-  prismaUrl?: string;
-};
+let cached: { key: string; client: Client; db: AppDatabase } | null = null;
 
-function isCloudflareWorkersRuntime(): boolean {
-  if (Symbol.for('__cloudflare-context__') in globalThis) return true;
-  const nav = (globalThis as { navigator?: { userAgent?: string } }).navigator;
-  return nav?.userAgent === 'Cloudflare-Workers';
+function getOrCreateConnection(): { client: Client; db: AppDatabase } {
+  const url = getRuntimeEnv('TURSO_DATABASE_URL');
+  if (!url) throw new Error('TURSO_DATABASE_URL belum diisi');
+  const authToken = getRuntimeEnv('TURSO_AUTH_TOKEN');
+
+  const cacheKey = `${url}:${authToken ?? ''}`;
+  if (cached && cached.key === cacheKey) {
+    return { client: cached.client, db: cached.db };
+  }
+
+  const client = createClient({ url, authToken });
+  const db = drizzle(client, { schema });
+  cached = { key: cacheKey, client, db };
+  return { client, db };
 }
 
 /**
- * Mengembalikan klien Prisma berbasis adapter libSQL Web/HTTP (Turso).
- * Memakai `@prisma/adapter-libsql/web` (`@libsql/client/web`) tanpa binary native.
- *
- * PENTING: Di Cloudflare Workers (`workerd`), JANGAN berbagi satu instance PrismaClient
- * global antar request karena `@prisma/adapter-libsql/web` memakai `async-mutex` internal.
- * Promise yang mengantre pada mutex lintas request akan memicu warning cross-request
- * resolution dan deadlock ("Worker's code had hung"). Karena itu, di Workers klien
- * dibuat per panggilan (HTTP stateless), sedangkan di Node.js tetap memakai singleton.
+ * Mengembalikan instance Drizzle ORM berbasis `@libsql/client/web` (HTTP stateless).
+ * Menggunakan isolate-level cache berdasarkan `${url}:${authToken ?? ''}`, aman di
+ * Cloudflare Workers (`workerd`) maupun Node.js tanpa `async-mutex`.
  */
-export function getDb(): PrismaClient {
-  const url = getRuntimeEnv('TURSO_DATABASE_URL');
-  if (!url) throw new Error('TURSO_DATABASE_URL belum diisi');
+export function getDb(): AppDatabase {
+  return getOrCreateConnection().db;
+}
 
-  const isWorkers = isCloudflareWorkersRuntime();
-  if (!isWorkers && globalForPrisma.prisma && globalForPrisma.prismaUrl === url) {
-    return globalForPrisma.prisma;
-  }
-
-  const adapter = new PrismaLibSql({
-    url,
-    authToken: getRuntimeEnv('TURSO_AUTH_TOKEN'),
-  });
-  const client = new PrismaClient({ adapter });
-
-  if (!isWorkers) {
-    globalForPrisma.prisma = client;
-    globalForPrisma.prismaUrl = url;
-  }
-
-  return client;
+/**
+ * Mengembalikan klien mentah `@libsql/client/web` untuk query CTE/raw SQL kompleks
+ * atau batch write atomic.
+ */
+export function getRawClient(): Client {
+  return getOrCreateConnection().client;
 }

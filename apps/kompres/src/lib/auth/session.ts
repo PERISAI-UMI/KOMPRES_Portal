@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { APP_SCOPE, DEFAULT_SESSION_COOKIE } from '@perisai/auth';
-import { getDb } from '@perisai/db';
+import { eq, getDb, sql, T_Media } from '@perisai/db';
 import { ALL_PERMISSIONS, hasPermission, type PermissionKey } from '@perisai/permissions';
 import { getCached, invalidateCache, setCached } from '@/lib/cache';
 
@@ -82,7 +82,7 @@ export const getCurrentSession = cache(async (): Promise<SessionUser | null> => 
   }
 
   const db = getDb();
-  const rows = await db.$queryRaw<RawSessionRoleRow[]>`
+  const rows = await db.all<RawSessionRoleRow>(sql`
     SELECT
       s.id_sesi,
       a.id_akun,
@@ -104,7 +104,7 @@ export const getCurrentSession = cache(async (): Promise<SessionUser | null> => 
       AND m.status = 'aktif'
       AND m.deleted_at IS NULL
       AND r.modul = ${APP_SCOPE}
-  `;
+  `);
 
   const first = rows[0];
   if (!first) return null;
@@ -172,26 +172,11 @@ export async function canReadPrivateMedia(
   }
 
   const db = getDb();
-  const media = await db.t_Media.findUnique({
-    where: { id_media: idMedia },
-    include: {
-      T_Partisipasi_Berkas: {
-        include: {
-          T_Partisipasi_Tahap: {
-            include: {
-              T_Partisipasi_Lomba: {
-                include: {
-                  T_Partisipasi_Anggota: {
-                    select: { id_perisai: true },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
+  const [media] = await db
+    .select({ id_media: T_Media.id_media, diunggah_oleh: T_Media.diunggah_oleh })
+    .from(T_Media)
+    .where(eq(T_Media.id_media, idMedia))
+    .limit(1);
 
   if (!media) return { allowed: false, canManage: false };
 
@@ -200,21 +185,33 @@ export async function canReadPrivateMedia(
     return { allowed: true, canManage: false };
   }
 
-  // Pelapor atau anggota tim boleh membaca bukti lomba miliknya sendiri (bukan kelola)
-  for (const berkas of media.T_Partisipasi_Berkas) {
-    const tahap = berkas.T_Partisipasi_Tahap;
-    const partisipasi = tahap.T_Partisipasi_Lomba;
+  // Pelapor, anggota tim, atau PSDM (untuk tahap menunggu penetapan poin)
+  const linkedRows = await db.all<{
+    id_pelapor: string | null;
+    status_poin: string;
+    is_member: number;
+  }>(sql`
+    SELECT
+      pl.id_pelapor,
+      pt.status_poin,
+      EXISTS (
+        SELECT 1 FROM T_Partisipasi_Anggota pa
+        WHERE pa.id_partisipasi = pl.id_partisipasi
+          AND pa.id_perisai = ${session.idPerisai}
+      ) AS is_member
+    FROM T_Partisipasi_Berkas pb
+    JOIN T_Partisipasi_Tahap pt ON pt.id_tahap = pb.id_tahap
+    JOIN T_Partisipasi_Lomba pl ON pl.id_partisipasi = pt.id_partisipasi
+    WHERE pb.id_media = ${idMedia}
+  `);
 
-    if (partisipasi.id_pelapor === session.idPerisai) {
+  for (const row of linkedRows) {
+    if (row.id_pelapor === session.idPerisai || Number(row.is_member) === 1) {
       return { allowed: true, canManage: false };
     }
-    if (partisipasi.T_Partisipasi_Anggota.some((a) => a.id_perisai === session.idPerisai)) {
-      return { allowed: true, canManage: false };
-    }
-    // PSDM hanya boleh membaca bukti tahap yang menunggu penetapan poin khusus, bukan kelola
     if (
       hasPermission(session.permissions, 'kompres:points:set') &&
-      tahap.status_poin === 'menunggu_penetapan'
+      row.status_poin === 'menunggu_penetapan'
     ) {
       return { allowed: true, canManage: false };
     }
