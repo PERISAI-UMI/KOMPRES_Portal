@@ -24,6 +24,7 @@ import {
   hasKompresDocumentAuthority,
   requireSession,
 } from '@/lib/auth/session';
+import { PAGE_PARAM_TOKEN } from '@/lib/pagination';
 import { formatDeadlineRemaining } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -36,12 +37,12 @@ interface SearchParams {
   halaman?: string;
 }
 
-function buildAdminPageHref(sp: SearchParams, nextPage: number): string {
+function buildAdminPageHrefTemplate(sp: SearchParams): string {
   const params = new URLSearchParams();
   if (sp.q) params.set('q', sp.q);
   if (sp.status && sp.status !== 'semua') params.set('status', sp.status);
   if (sp.lengkapi === '1') params.set('lengkapi', '1');
-  if (nextPage > 1) params.set('halaman', String(nextPage));
+  params.set('halaman', PAGE_PARAM_TOKEN);
   const qs = params.toString();
   return qs ? `/kompres/peluang?${qs}` : '/kompres/peluang';
 }
@@ -263,7 +264,7 @@ export default async function KompresPeluangPage({
             pageSize={10}
             itemLabel="peluang"
             ariaLabel="Navigasi halaman kelola peluang"
-            getPageHref={(p) => buildAdminPageHref(sp, p)}
+            pageHrefTemplate={buildAdminPageHrefTemplate(sp)}
           />
         </section>
       )}

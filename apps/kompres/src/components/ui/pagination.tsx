@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { IconChevronLeft, IconChevronRight } from '@/components/icons';
 import { cn } from '@/lib/cn';
-import { DEFAULT_PAGE_SIZE, buildPageNumbers } from '@/lib/pagination';
+import { DEFAULT_PAGE_SIZE, buildPageNumbers, resolvePageHref } from '@/lib/pagination';
 import { buttonVariants } from './button';
 export {
   DEFAULT_PAGE_SIZE,
   buildPageNumbers,
   paginateItems,
+  resolvePageHref,
   type PaginatedSlice,
 } from '@/lib/pagination';
 
@@ -20,7 +21,7 @@ export interface PaginationProps {
   itemLabel?: string;
   ariaLabel?: string;
   onPageChange?: (nextPage: number) => void;
-  getPageHref?: (nextPage: number) => string;
+  pageHrefTemplate?: string;
   className?: string;
 }
 
@@ -32,7 +33,7 @@ export function Pagination({
   itemLabel = 'data',
   ariaLabel = 'Navigasi halaman',
   onPageChange,
-  getPageHref,
+  pageHrefTemplate,
   className,
 }: PaginationProps) {
   if (totalItems === 0 || totalPages <= 1) return null;
@@ -65,10 +66,10 @@ export function Pagination({
       );
     }
 
-    if (getPageHref) {
+    if (pageHrefTemplate) {
       return (
         <Link
-          href={getPageHref(targetPage)}
+          href={resolvePageHref(pageHrefTemplate, targetPage)}
           aria-label={label}
           className={buttonVariants({ variant: 'secondary', size: 'sm' })}
         >
@@ -136,11 +137,11 @@ export function Pagination({
                 : 'border-border bg-surface-1 text-text hover:border-border-strong hover:bg-surface-2',
             );
 
-            if (getPageHref) {
+            if (pageHrefTemplate) {
               return (
                 <Link
                   key={slot}
-                  href={getPageHref(slot)}
+                  href={resolvePageHref(pageHrefTemplate, slot)}
                   aria-current={isCurrent ? 'page' : undefined}
                   aria-label={`Halaman ${slot}`}
                   className={classes}

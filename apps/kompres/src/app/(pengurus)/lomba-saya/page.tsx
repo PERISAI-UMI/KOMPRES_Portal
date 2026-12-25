@@ -77,7 +77,7 @@ export default async function LombaSayaPage({
             pageSize={10}
             itemLabel="lomba"
             ariaLabel="Navigasi halaman lomba saya"
-            getPageHref={(p) => (p <= 1 ? '/lomba-saya' : `/lomba-saya?halaman=${p}`)}
+            pageHrefTemplate="/lomba-saya?halaman=__PAGE__"
           />
         </section>
       )}

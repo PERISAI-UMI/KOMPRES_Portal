@@ -1,21 +1,23 @@
 import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
-import { Archivo, Atkinson_Hyperlegible } from 'next/font/google';
+import localFont from 'next/font/local';
 import { NavigationProgress } from '@/components/ui/navigation-progress';
 import { Toaster } from '@/components/ui/toaster';
 import './globals.css';
 
-// TODO: pastikan kedua font tersedia di next/font/google; jika tidak, ganti sesuai spesifikasi.
-const archivo = Archivo({
-  subsets: ['latin'],
-  axes: ['wdth'],
+const archivo = localFont({
+  src: './fonts/archivo-latin.woff2',
+  weight: '100 900',
+  style: 'normal',
   variable: '--font-archivo',
   display: 'swap',
 });
 
-const atkinson = Atkinson_Hyperlegible({
-  subsets: ['latin'],
-  weight: ['400', '700'],
+const atkinson = localFont({
+  src: [
+    { path: './fonts/atkinson-hyperlegible-regular.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/atkinson-hyperlegible-bold.woff2', weight: '700', style: 'normal' },
+  ],
   variable: '--font-atkinson',
   display: 'swap',
 });

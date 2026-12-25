@@ -18,7 +18,7 @@ import { POINT_SOURCES } from '@/features/poin/schema';
 import { requirePermission } from '@/lib/auth/session';
 import { cn } from '@/lib/cn';
 import { formatWitaDate } from '@/lib/time';
-import { paginateItems } from '@/lib/pagination';
+import { PAGE_PARAM_TOKEN, paginateItems } from '@/lib/pagination';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Poin' };
@@ -28,10 +28,10 @@ interface SearchParams {
   halaman?: string;
 }
 
-function buildPoinPageHref(filterSource: PointSource | undefined, nextPage: number): string {
+function buildPoinPageHrefTemplate(filterSource: PointSource | undefined): string {
   const sp = new URLSearchParams();
   if (filterSource) sp.set('sumber', filterSource);
-  if (nextPage > 1) sp.set('halaman', String(nextPage));
+  sp.set('halaman', PAGE_PARAM_TOKEN);
   const qs = sp.toString();
   return qs ? `/poin?${qs}` : '/poin';
 }
@@ -215,7 +215,7 @@ export default async function PoinPage({
             pageSize={10}
             itemLabel="mutasi poin"
             ariaLabel="Navigasi halaman riwayat poin"
-            getPageHref={(p) => buildPoinPageHref(filterSource, p)}
+            pageHrefTemplate={buildPoinPageHrefTemplate(filterSource)}
           />
         </section>
       )}

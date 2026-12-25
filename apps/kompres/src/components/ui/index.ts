@@ -36,6 +36,7 @@ export {
   Pagination,
   buildPageNumbers,
   paginateItems,
+  resolvePageHref,
   type PaginatedSlice,
   type PaginationProps,
 } from './pagination';

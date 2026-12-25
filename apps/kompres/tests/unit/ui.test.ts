@@ -4,6 +4,7 @@ import {
   buildPageNumbers,
   formatSignedPoints,
   paginateItems,
+  resolvePageHref,
   resolvePodiumStages,
 } from '@/components/ui';
 import { formatDeadlineRemaining, formatIsoDateId } from '@/lib/time';
@@ -94,5 +95,9 @@ describe('Komponen UI & utilitas tampilan', () => {
     expect(buildPageNumbers(1, 5)).toEqual([1, 2, 3, 4, 5]);
     expect(buildPageNumbers(5, 10)).toEqual([1, 'ellipsis', 4, 5, 6, 'ellipsis', 10]);
     expect(buildPageNumbers(1, 10)).toEqual([1, 2, 'ellipsis', 10]);
+  });
+
+  it('resolvePageHref menghasilkan URL serializable untuk Client Component', () => {
+    expect(resolvePageHref('/poin?halaman=__PAGE__', 3)).toBe('/poin?halaman=3');
   });
 });

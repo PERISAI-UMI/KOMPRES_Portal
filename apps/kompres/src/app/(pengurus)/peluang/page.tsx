@@ -12,6 +12,7 @@ import {
   listPublishedOpportunities,
 } from '@/features/kompetisi/queries';
 import { requirePermission } from '@/lib/auth/session';
+import { PAGE_PARAM_TOKEN } from '@/lib/pagination';
 import { formatDeadlineRemaining } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -25,13 +26,13 @@ interface SearchParams {
   halaman?: string;
 }
 
-function buildPageHref(params: SearchParams, nextPage: number): string {
+function buildPageHrefTemplate(params: SearchParams): string {
   const sp = new URLSearchParams();
   if (params.q) sp.set('q', params.q);
   if (params.kategori) sp.set('kategori', params.kategori);
   if (params.tingkat) sp.set('tingkat', params.tingkat);
   if (params.buka && params.buka !== 'buka') sp.set('buka', params.buka);
-  if (nextPage > 1) sp.set('halaman', String(nextPage));
+  sp.set('halaman', PAGE_PARAM_TOKEN);
   const qs = sp.toString();
   return qs ? `/peluang?${qs}` : '/peluang';
 }
@@ -123,7 +124,7 @@ export default async function PeluangPage({
             pageSize={10}
             itemLabel="peluang"
             ariaLabel="Navigasi halaman peluang"
-            getPageHref={(p) => buildPageHref(sp, p)}
+            pageHrefTemplate={buildPageHrefTemplate(sp)}
           />
         </section>
       )}

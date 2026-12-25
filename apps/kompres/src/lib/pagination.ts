@@ -1,4 +1,9 @@
 export const DEFAULT_PAGE_SIZE = 10;
+export const PAGE_PARAM_TOKEN = '__PAGE__';
+
+export function resolvePageHref(template: string, page: number): string {
+  return template.replaceAll(PAGE_PARAM_TOKEN, String(page));
+}
 
 export interface PaginatedSlice<T> {
   items: T[];
