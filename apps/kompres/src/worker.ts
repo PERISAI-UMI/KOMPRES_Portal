@@ -46,13 +46,13 @@ const worker = {
     ctx.waitUntil(
       handler
         .fetch(request, env, ctx)
-        .then(async (res) => {
+        .then(async (res: Response) => {
           if (!res.ok) {
             const body = await res.text().catch(() => '');
             console.error('[cron] /api/cron/notifikasi gagal:', res.status, body.slice(0, 300));
           }
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
           console.error('[cron] exception saat memanggil /api/cron/notifikasi:', err);
         }),
     );

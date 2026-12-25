@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
 
 interface RawUnreadItem {
   id_notifikasi: number | bigint;
+  unread_count: number | bigint;
   judul: string;
   isi: string;
   tautan: string | null;
@@ -23,27 +24,24 @@ export async function GET() {
   }
 
   const db = getDb();
-  const [countRows, latestRows] = await Promise.all([
-    db.$queryRaw<Array<{ cnt: number | bigint }>>`
-      SELECT COUNT(*) AS cnt
-      FROM T_Notifikasi
-      WHERE id_perisai = ${session.idPerisai}
-        AND kanal = 'portal'
-        AND dibaca_pada IS NULL
-    `,
-    db.$queryRaw<RawUnreadItem[]>`
-      SELECT id_notifikasi, judul, isi, tautan, created_at
-      FROM T_Notifikasi
-      WHERE id_perisai = ${session.idPerisai}
-        AND kanal = 'portal'
-        AND dibaca_pada IS NULL
-      ORDER BY created_at DESC, id_notifikasi DESC
-      LIMIT 5
-    `,
-  ]);
+  const latestRows = await db.$queryRaw<RawUnreadItem[]>`
+    SELECT
+      id_notifikasi,
+      COUNT(*) OVER () AS unread_count,
+      judul,
+      isi,
+      tautan,
+      created_at
+    FROM T_Notifikasi
+    WHERE id_perisai = ${session.idPerisai}
+      AND kanal = 'portal'
+      AND dibaca_pada IS NULL
+    ORDER BY created_at DESC, id_notifikasi DESC
+    LIMIT 5
+  `;
 
   return NextResponse.json({
-    unreadCount: Number(countRows[0]?.cnt ?? 0),
+    unreadCount: Number(latestRows[0]?.unread_count ?? 0),
     latest: latestRows.map((r) => ({
       id_notifikasi: Number(r.id_notifikasi),
       judul: r.judul,

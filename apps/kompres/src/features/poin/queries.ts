@@ -5,7 +5,6 @@ import {
   STAGE_SHORT_LABELS,
   type ParticipationStage,
 } from '@/features/partisipasi/schema';
-import { syncActiveTreatments } from '@/features/monev/evaluator';
 import { getMemberTreatmentBanner } from '@/features/monev/queries';
 import { cachedQuery } from '@/lib/cache';
 import { buildRecentMonthBuckets, epochToWitaMonthKey } from '@/lib/charts';
@@ -48,7 +47,6 @@ interface LeaderboardSnapshot {
 const LEADERBOARD_CACHE_TTL_MS = 15_000;
 
 async function getLeaderboardSnapshot(idPeriode: number): Promise<LeaderboardSnapshot> {
-  await syncActiveTreatments();
   return cachedQuery(`points:leaderboard:${idPeriode}`, LEADERBOARD_CACHE_TTL_MS, async () => {
     const db = getDb();
     // 1 kueri SQL CTE menggantikan 5 kueri terpisah ke Turso
@@ -200,7 +198,6 @@ export async function getCombinedPointsHistory(
   idPerisai: string,
   filterSource?: PointSource,
 ): Promise<LedgerEntry[]> {
-  await syncActiveTreatments({ idPerisai });
   const periode = await getActivePeriodCached();
   if (!periode) return [];
 

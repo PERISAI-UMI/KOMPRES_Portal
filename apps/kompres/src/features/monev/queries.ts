@@ -1,6 +1,5 @@
 import { getDb } from '@perisai/db';
 import { getActivePeriodCached } from '@/lib/master-cache';
-import { syncActiveTreatments } from './evaluator';
 import {
   computeMonevIndicator,
   evaluateTreatmentOutcome,
@@ -46,7 +45,6 @@ interface RawTreatmentBannerRow {
 export async function getMemberTreatmentBanner(
   idPerisai: string,
 ): Promise<ActiveTreatmentBannerData | null> {
-  await syncActiveTreatments({ idPerisai });
   const periode = await getActivePeriodCached();
   if (!periode) return null;
 
@@ -142,7 +140,6 @@ interface RawMemberResponseRow {
 }
 
 export async function getMemberMonevPageData(idPerisai: string) {
-  await syncActiveTreatments({ idPerisai });
   const periode = await getActivePeriodCached();
   if (!periode) {
     return {
@@ -300,7 +297,6 @@ interface RawAdminMemberStatusRow {
 }
 
 export async function getAdminMonevDashboardData(selectedSessionId?: number) {
-  await syncActiveTreatments();
   const periode = await getActivePeriodCached();
   if (!periode) {
     return {
@@ -489,7 +485,6 @@ interface RawAdminRaporRow {
 }
 
 export async function getAdminRaporMerahData(filterHasil?: TreatmentHasil) {
-  await syncActiveTreatments({ force: true });
   const periode = await getActivePeriodCached();
   if (!periode) {
     return {
