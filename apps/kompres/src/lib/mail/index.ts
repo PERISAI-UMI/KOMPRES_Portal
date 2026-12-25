@@ -28,15 +28,17 @@ export function getMailSender(): MailSender {
   }
 
   if (driver === 'smtp') {
-    // Lazy wrapper supaya nodemailer tidak dimuat secara statis pada runtime Cloudflare Workers.
-    const lazySmtp: MailSender = {
-      async send(message) {
-        const { SmtpMailSender } = await import('./smtp');
-        return new SmtpMailSender().send(message);
+    const unsupportedSmtp: MailSender = {
+      async send() {
+        return {
+          ok: false,
+          error:
+            'Driver SMTP tidak tersedia pada runtime Cloudflare Workers. Gunakan MAIL_DRIVER=resend dengan RESEND_API_KEY.',
+        };
       },
     };
-    cachedSender = { driver, instance: lazySmtp };
-    return lazySmtp;
+    cachedSender = { driver, instance: unsupportedSmtp };
+    return unsupportedSmtp;
   }
 
   const instance = new ResendMailSender();

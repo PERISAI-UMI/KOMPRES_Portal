@@ -11,7 +11,6 @@
     "db:assign-roles": "node scripts/assign-roles.mjs",
     "db:seed-test": "node scripts/seed-test-accounts.mjs seed",
     "db:clean-test": "node scripts/seed-test-accounts.mjs clean",
-    "db:snapshot": "node scripts/snapshot.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

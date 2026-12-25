@@ -23,7 +23,6 @@
     "db:assign-roles": "pnpm --filter @perisai/db db:assign-roles",
     "db:seed-test": "pnpm --filter @perisai/db db:seed-test",
     "db:clean-test": "pnpm --filter @perisai/db db:clean-test",
-    "db:snapshot": "pnpm --filter @perisai/db db:snapshot",
     "prepare": "husky || true"
   },
   "devDependencies": {
