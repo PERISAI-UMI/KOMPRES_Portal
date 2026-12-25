@@ -55,9 +55,16 @@ export function setCached<T>(key: string, value: T, ttlMs: number): void {
   store.set(key, { value, expiresAt: Date.now() + ttlMs });
 }
 
+function isWorkersRuntime(): boolean {
+  if (Symbol.for('__cloudflare-context__') in globalThis) return true;
+  const nav = (globalThis as { navigator?: { userAgent?: string } }).navigator;
+  return nav?.userAgent === 'Cloudflare-Workers';
+}
+
 /**
- * Mengambil data dari cache atau menjalankan loader dengan deduplikasi in-flight
- * agar beberapa komponen bersamaan tidak mengirim kueri identik ke Turso.
+ * Mengambil data dari cache atau menjalankan loader.
+ * Deduplikasi promise in-flight hanya aktif di Node.js; di Cloudflare Workers
+ * promise pending tidak boleh dibagikan lintas request context.
  */
 export async function cachedQuery<T>(
   key: string,
@@ -66,6 +73,12 @@ export async function cachedQuery<T>(
 ): Promise<T> {
   const hit = getCached<T>(key);
   if (hit !== undefined) return hit;
+
+  if (isWorkersRuntime()) {
+    const value = await loader();
+    setCached(key, value, ttlMs);
+    return value;
+  }
 
   const inFlight = getInFlight();
   const existing = inFlight.get(key);

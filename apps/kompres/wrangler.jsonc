@@ -56,7 +56,7 @@
   // - REVALIDATE_SECRET (jika kosong, memakai CRON_SECRET)
   // - CMS_REVALIDATE_URL
   // - CMS_REVALIDATE_SECRET
-  "main": "vinext/server/fetch-handler",
+  "main": "./src/worker.ts",
   "assets": {
     "directory": "dist/client",
     "html_handling": "none",

@@ -31,15 +31,14 @@ export {
   useLiveNotifications,
 } from './notification-center';
 export { PageHeader, type PageHeaderProps } from './page-header';
+export { Pagination, type PaginationProps } from './pagination';
 export {
   DEFAULT_PAGE_SIZE,
-  Pagination,
   buildPageNumbers,
   paginateItems,
   resolvePageHref,
   type PaginatedSlice,
-  type PaginationProps,
-} from './pagination';
+} from '@/lib/pagination';
 export {
   PodiumStepper,
   resolvePodiumStages,

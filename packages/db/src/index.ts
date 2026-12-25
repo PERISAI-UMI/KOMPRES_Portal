@@ -32,16 +32,28 @@ const globalForPrisma = globalThis as unknown as {
   prismaUrl?: string;
 };
 
+function isCloudflareWorkersRuntime(): boolean {
+  if (Symbol.for('__cloudflare-context__') in globalThis) return true;
+  const nav = (globalThis as { navigator?: { userAgent?: string } }).navigator;
+  return nav?.userAgent === 'Cloudflare-Workers';
+}
+
 /**
  * Mengembalikan klien Prisma berbasis adapter libSQL Web/HTTP (Turso).
- * Memakai `@prisma/adapter-libsql/web` (`@libsql/client/web`) tanpa binary native,
- * sehingga 100% kompatibel dengan Cloudflare Workers (`workerd`) maupun Node.js.
+ * Memakai `@prisma/adapter-libsql/web` (`@libsql/client/web`) tanpa binary native.
+ *
+ * PENTING: Di Cloudflare Workers (`workerd`), JANGAN berbagi satu instance PrismaClient
+ * global antar request karena `@prisma/adapter-libsql/web` memakai `async-mutex` internal.
+ * Promise yang mengantre pada mutex lintas request akan memicu warning cross-request
+ * resolution dan deadlock ("Worker's code had hung"). Karena itu, di Workers klien
+ * dibuat per panggilan (HTTP stateless), sedangkan di Node.js tetap memakai singleton.
  */
 export function getDb(): PrismaClient {
   const url = getRuntimeEnv('TURSO_DATABASE_URL');
   if (!url) throw new Error('TURSO_DATABASE_URL belum diisi');
 
-  if (globalForPrisma.prisma && globalForPrisma.prismaUrl === url) {
+  const isWorkers = isCloudflareWorkersRuntime();
+  if (!isWorkers && globalForPrisma.prisma && globalForPrisma.prismaUrl === url) {
     return globalForPrisma.prisma;
   }
 
@@ -51,7 +63,10 @@ export function getDb(): PrismaClient {
   });
   const client = new PrismaClient({ adapter });
 
-  globalForPrisma.prisma = client;
-  globalForPrisma.prismaUrl = url;
+  if (!isWorkers) {
+    globalForPrisma.prisma = client;
+    globalForPrisma.prismaUrl = url;
+  }
+
   return client;
 }

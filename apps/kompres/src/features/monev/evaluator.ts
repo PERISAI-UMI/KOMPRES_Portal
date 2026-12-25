@@ -18,6 +18,12 @@ const SYNC_COOLDOWN_MS = 30_000;
 let lastSyncAtMs = 0;
 let inflightSync: Promise<{ checked: number; passed: number; sanctioned: number }> | null = null;
 
+function isWorkersRuntime(): boolean {
+  if (Symbol.for('__cloudflare-context__') in globalThis) return true;
+  const nav = (globalThis as { navigator?: { userAgent?: string } }).navigator;
+  return nav?.userAgent === 'Cloudflare-Workers';
+}
+
 /**
  * Mengevaluasi semua Rapor Merah berstatus `dalam_treatment`:
  * - Jika pengurus sudah melaporkan lomba baru sejak Treatment dimulai -> `lulus_treatment` (0 sanksi).
@@ -188,7 +194,7 @@ export async function syncActiveTreatments(options?: {
     return { checked: rows.length, passed, sanctioned };
   };
 
-  if (targetPrn) {
+  if (targetPrn || isWorkersRuntime()) {
     return run();
   }
 
