@@ -1,8 +1,10 @@
 erDiagram
     %% =========================================================
-    %% ERD LENGKAP, spesifikasi v2.0.0 (2026-12-14)
-    %% 34 tabel yang sudah ada (Sistem Informasi + PSDM, satu database)
-    %% + 9 tabel BARU Kompres  + kolom baru di T_Kompetisi dan T_Prestasi
+    %% ERD LENGKAP, diselaraskan dengan packages/db/prisma/schema.prisma (2026-12-26)
+    %% 34 tabel eksisting (Sistem Informasi + PSDM, satu database)
+    %% + 9 tabel Kompres Fase 1 + 10 tabel Kompres Fase 2 = 53 tabel M_/T_
+    %% (ditambah tabel metadata _schema_migrations)
+    %% + kolom baru di T_Kompetisi dan T_Prestasi
     %% created_at / updated_at tidak digambar. Jika satu tabel punya beberapa FK
     %% ke M_Anggota (penulis, editor, pencatat), garisnya digabung jadi satu.
     %% =========================================================
@@ -108,6 +110,34 @@ erDiagram
     M_Periode ||--o{ T_Poin_Lomba : "periode"
 
     M_Anggota |o--o{ T_Notifikasi : "penerima / pembuat"
+
+    %% ===== KOMPRES FASE 2: MONEV, RAPOR MERAH, PJ KOMPRES, MENTORING =====
+    M_Periode ||--o{ T_Monev_Sesi : "sesi monev"
+    M_Anggota |o--o{ T_Monev_Sesi : "dibuat oleh"
+    T_Monev_Sesi ||--o{ T_Monev_Respons : "jawaban"
+    M_Anggota ||--o{ T_Monev_Respons : "pengisi"
+    T_Monev_Respons ||--o{ T_Monev_Tim : "kinerja tim"
+    T_Partisipasi_Lomba ||--o{ T_Monev_Tim : "lomba tim"
+    T_Monev_Respons ||--o{ T_Monev_Catatan_Tim : "catatan sensitif"
+    T_Partisipasi_Lomba |o--o{ T_Monev_Catatan_Tim : "terkait lomba"
+    T_Monev_Sesi ||--o{ T_Monev_Rapor : "hasil evaluasi"
+    M_Periode ||--o{ T_Monev_Rapor : "periode rapor"
+    M_Anggota ||--o{ T_Monev_Rapor : "penerima / pembuat rapor"
+
+    M_Periode ||--o{ T_PJ_Kompres : "periode PJ"
+    M_Anggota ||--o{ T_PJ_Kompres : "PJ / penetap"
+    M_Departemen |o--o{ T_PJ_Kompres : "departemen binaan"
+
+    M_Anggota |o--o{ M_Mentor : "anggota / pembuat"
+    M_Periode ||--o{ T_Pendampingan : "periode"
+    M_Anggota ||--o{ T_Pendampingan : "pengaju / penangan"
+    T_Partisipasi_Lomba |o--o{ T_Pendampingan : "terkait lomba"
+    M_Kategori_Lomba |o--o{ T_Pendampingan : "bidang"
+    M_Mentor |o--o{ T_Pendampingan : "mentor ditugaskan"
+    T_Pendampingan ||--o{ T_Sesi_Pendampingan : "pertemuan"
+    M_Anggota |o--o{ T_Sesi_Pendampingan : "dicatat oleh"
+    T_Sesi_Pendampingan ||--o{ T_Tugas_Pendampingan : "PR"
+    M_Anggota |o--o{ T_Tugas_Pendampingan : "peserta pengerja"
 
     %% =========================================================
     %% ENTITAS LAMA (TIDAK BERUBAH)
@@ -599,4 +629,128 @@ erDiagram
         int dibaca_pada
         text dedup_key
         text dibuat_oleh FK
+    }
+
+    %% =========================================================
+    %% ENTITAS KOMPRES FASE 2 (10 tabel, db/migrations/2026_12_25_kompres_fase2.sql)
+    %% =========================================================
+    T_Monev_Sesi {
+        int id_sesi PK
+        int id_periode FK
+        int nomor_monev
+        text judul
+        text tanggal_mulai
+        text tanggal_selesai
+        int tenggat_isi
+        int tenggat_treatment_hari
+        int batas_merah_maks
+        int batas_kuning_maks
+        text status "draft, dibuka, ditutup"
+        text catatan
+        text dibuat_oleh FK
+        int dibuka_pada
+        int ditutup_pada
+    }
+    T_Monev_Respons {
+        int id_respons PK
+        int id_sesi FK
+        text id_perisai FK
+        int jumlah_lomba_sistem
+        text indikator "merah, kuning, hijau"
+        text kendala
+        text rencana_berikutnya
+        int butuh_pendampingan
+        text catatan_umum
+        int dikirim_pada
+    }
+    T_Monev_Tim {
+        int id_monev_tim PK
+        int id_respons FK
+        int id_partisipasi FK
+        int rating_keaktifan "1..5"
+        text ringkasan_progres
+    }
+    T_Monev_Catatan_Tim {
+        int id_catatan PK
+        int id_respons FK
+        int id_partisipasi FK
+        text isi_catatan
+    }
+    T_Monev_Rapor {
+        int id_rapor PK
+        int id_sesi FK
+        int id_periode FK
+        text id_perisai FK
+        text jenis_rapor "nihil_partisipasi, belum_capai_target"
+        int jumlah_lomba_awal
+        int jumlah_lomba_terakhir
+        int dimulai_pada
+        int tenggat_treatment
+        text hasil "dalam_treatment, lulus_treatment, gagal_treatment"
+        int poin_sanksi "0 atau -25"
+        int sanksi_diterapkan_pada
+        int diselesaikan_pada
+        text catatan
+        text dibuat_oleh FK
+    }
+    T_PJ_Kompres {
+        int id_pj PK
+        int id_periode FK
+        text id_perisai FK
+        int id_departemen FK
+        text trisula
+        text catatan
+        text ditetapkan_oleh FK
+    }
+    M_Mentor {
+        int id_mentor PK
+        text id_perisai FK "NULL = alumni/eksternal"
+        text nama_mentor
+        text tipe "pengurus, alumni, eksternal"
+        text bidang_keahlian
+        text instansi_atau_gen
+        text email
+        text no_wa
+        int is_active
+        text catatan
+        text dibuat_oleh FK
+    }
+    T_Pendampingan {
+        int id_pendampingan PK
+        int id_periode FK
+        text id_pengaju FK
+        int id_partisipasi FK
+        int id_kategori FK
+        int id_mentor FK
+        text jenis "mentor, pendamping_lomba"
+        text judul_lomba
+        text target_submit
+        int melewati_batas_h14
+        text link_draft_karya
+        text catatan_pengaju
+        text status "menunggu, dijadwalkan, berjalan, selesai, ditolak"
+        text catatan_kompres
+        text ditangani_oleh FK
+    }
+    T_Sesi_Pendampingan {
+        int id_sesi_pendampingan PK
+        int id_pendampingan FK
+        int pertemuan_ke
+        int tanggal_waktu
+        text mode "daring, luring"
+        text lokasi_atau_tautan
+        text ringkasan
+        text status "terjadwal, selesai, batal"
+        text dicatat_oleh FK
+    }
+    T_Tugas_Pendampingan {
+        int id_tugas PK
+        int id_sesi_pendampingan FK
+        text id_perisai FK
+        text judul_tugas
+        text deskripsi
+        text tenggat
+        text status "belum, proses, selesai"
+        text link_hasil
+        int selesai_pada
     }

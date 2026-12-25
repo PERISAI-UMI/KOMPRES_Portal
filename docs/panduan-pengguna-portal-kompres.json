@@ -5,7 +5,8 @@
     "organisasi": "UKM PERISAI UMI",
     "departemen_pengelola": "Departemen Kompetisi dan Prestasi (KOMPRES)",
     "versi_aplikasi": "v2.0 (Fase 1 & Fase 2 Aktif)",
-    "tanggal_pembaruan": "2026-12-25",
+    "domain_produksi": "https://kompres.perisaiumi.web.id",
+    "tanggal_pembaruan": "2026-12-26",
     "bahasa": "id-ID",
     "zona_waktu": "WITA (Asia/Makassar, UTC+8)",
     "catatan_cakupan": "Seluruh fitur Fase 1 dan Fase 2 di bawah ini sudah aktif dan dapat digunakan. Fitur Fase 3 (bantuan administrasi Rp100.000, bimtek, peminatan lomba, peringkat publik, notifikasi otomatis Fase 2, PWA, dan WhatsApp) dijadwalkan pada rilis V3."
@@ -185,12 +186,13 @@
         "Buka alamat Portal Kompres di browser HP atau laptop; pengguna yang belum masuk otomatis diarahkan ke halaman /masuk.",
         "Masukkan ID PERISAI (PRN) — huruf kecil atau spasi akan dinormalisasi otomatis — atau masukkan alamat email terdaftar.",
         "Masukkan kata sandi akun Anda (gunakan ikon mata di kanan kolom untuk menampilkan/menyembunyikan kata sandi).",
-        "Selesaikan verifikasi keamanan Cloudflare Turnstile (aktif pada lingkungan produksi).",
+        "Selesaikan verifikasi keamanan Cloudflare Turnstile apabila diaktifkan di server (opsional melalui toggle TURNSTILE_ENABLED=true).",
         "Tekan tombol 'Masuk'. Sistem mengarahkan Anda ke ruang kerja utama sesuai role (Beranda untuk Pengurus, Dasbor Kompres untuk Admin Kompres, atau Penetapan Poin untuk PSDM)."
       ],
       "batasan_keamanan": [
-        "Sesi berlaku selama 7 hari melalui cookie aman HttpOnly.",
-        "Percobaan masuk dibatasi maksimal 10 kali per menit per alamat IP (bila melebihi akan muncul peringatan tunggu 1 menit)."
+        "Sesi berlaku selama 7 hari melalui cookie aman HttpOnly (kompres_session_id).",
+        "Percobaan masuk dibatasi maksimal 10 kali per menit per alamat IP (bila melebihi akan muncul peringatan tunggu 1 menit).",
+        "Kata sandi memakai akun yang sama dengan Portal PSDM dan Web Sistem Informasi (mendukung format hash bcrypt, PBKDF2, dan legacy)."
       ]
     },
     "cara_keluar_portal": {
@@ -585,6 +587,7 @@
       { "kode": "LAINNYA_PSDM", "nama": "Capaian lain, poin ditetapkan PSDM", "tahap": "pemenang", "poin": null, "ref_sop": "Pasal 7 ayat 3" },
       { "kode": "TANPA_POIN", "nama": "Tidak mendapat poin (mis. ikut serta saja)", "tahap": "submit", "poin": 0, "ref_sop": "-" }
     ],
+    "catatan_katalog_non_lomba": "Empat capaian non-lomba SOP Tabel C (HAKI 30, JURNAL 25, MBKM 15, PEMATERI_HIBAH 15) sudah terdaftar di tabel M_Capaian_Lomba dengan penanda is_v1 = 0 sehingga belum aktif pada alur verifikasi lomba V1/V2.",
     "aturan_poin_tim_dan_bonus": [
       "Setiap anggota tim yang memiliki ID PERISAI (PRN) aktif mendapat poin PENUH dari capaian yang dipilih verifikator.",
       "Anggota tim non-PERISAI tidak mendapat poin.",

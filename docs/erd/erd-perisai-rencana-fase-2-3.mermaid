@@ -1,58 +1,28 @@
 erDiagram
     %% =========================================================
-    %% RENCANA FASE 2 DAN 3, BELUM FINAL
-    %% Nama tabel dan tujuannya sudah disepakati; KOLOM belum dirancang.
-    %% Relasi di bawah adalah perkiraan dari SOP dan dikonfirmasi saat fasenya mulai.
-    %% Kotak tanpa isi (M_Anggota, M_Periode, dst.) adalah tabel yang sudah ada
-    %% di ERD lengkap (erd-perisai-lengkap.mermaid).
+    %% RENCANA FASE 3 (BELUM FINAL) — PEMBARUAN 2026-12-26
+    %% Seluruh 10 tabel Fase 2 (T_Monev_Sesi, T_Monev_Respons, T_Monev_Tim,
+    %% T_Monev_Catatan_Tim, T_Monev_Rapor, T_PJ_Kompres, M_Mentor,
+    %% T_Pendampingan, T_Sesi_Pendampingan, T_Tugas_Pendampingan) SUDAH
+    %% DIIMPLEMENTASI di db/migrations/2026_12_25_kompres_fase2.sql dan
+    %% packages/db/prisma/schema.prisma (lihat docs/erd/erd-perisai-lengkap.mermaid).
+    %%
+    %% Yang tersisa sebagai rencana tanpa kolom di bawah ini adalah 2 tabel Fase 3.
+    %% Relasi di bawah adalah perkiraan dari SOP dan dikonfirmasi saat Fase 3 mulai.
     %% =========================================================
 
-    %% ===== FASE 2: MONEV =====
-    M_Periode ||--o{ T_Monev_Sesi : "monev ke-1, 2, 3 dst."
-    T_Monev_Sesi ||--o{ T_Monev_Respons : "jawaban"
-    M_Anggota ||--o{ T_Monev_Respons : "pengisi"
-    T_Monev_Respons ||--o{ T_Monev_Tim : "kinerja per lomba tim"
-    T_Partisipasi_Lomba |o--o{ T_Monev_Tim : "lomba tim"
-    T_Monev_Respons ||--o| T_Monev_Catatan_Tim : "catatan sensitif (izin khusus)"
-    T_Monev_Sesi ||--o{ T_Monev_Rapor : "hasil evaluasi"
-    M_Anggota ||--o{ T_Monev_Rapor : "penerima rapor"
-
-    %% ===== FASE 2: ONE TEAM - ONE DEPARTEMENT =====
-    M_Periode ||--o{ T_PJ_Kompres : "periode"
-    M_Anggota ||--o{ T_PJ_Kompres : "anggota Kompres sebagai PJ"
-    M_Departemen |o--o{ T_PJ_Kompres : "departemen yang dipantau"
-
-    %% ===== FASE 2-3: MENTOR, MENTORING, BIMTEK, PENDAMPING =====
-    M_Anggota ||--o{ T_Pendampingan : "pengaju"
-    M_Mentor |o--o{ T_Pendampingan : "mentor ditugaskan"
-    T_Partisipasi_Lomba |o--o{ T_Pendampingan : "terkait lomba"
-    T_Pendampingan ||--o{ T_Sesi_Pendampingan : "pertemuan"
-    T_Sesi_Pendampingan ||--o{ T_Tugas_Pendampingan : "PR"
-    M_Anggota ||--o{ T_Tugas_Pendampingan : "peserta pengerja"
-
-    %% ===== FASE 3: BANTUAN ADMINISTRASI DAN SURAT =====
+    %% ===== FASE 3: BANTUAN ADMINISTRASI DAN SURAT (BELUM ADA KOLOM) =====
     M_Anggota ||--o{ T_Bantuan_Administrasi : "pengaju"
     T_Partisipasi_Lomba |o--o{ T_Bantuan_Administrasi : "lomba yang dibantu"
     M_Mentor |o--o{ T_Bantuan_Administrasi : "memutuskan (dicatat Kompres)"
     M_Anggota ||--o{ T_Permohonan_Surat : "pemohon"
     T_Partisipasi_Lomba |o--o{ T_Permohonan_Surat : "terkait lomba"
 
-    %% ===== TABEL RENCANA (tanpa kolom) =====
-    T_Monev_Sesi
-    T_Monev_Respons
-    T_Monev_Tim
-    T_Monev_Catatan_Tim
-    T_Monev_Rapor
-    T_PJ_Kompres
-    M_Mentor
-    T_Pendampingan
-    T_Sesi_Pendampingan
-    T_Tugas_Pendampingan
+    %% ===== TABEL RENCANA FASE 3 (tanpa kolom) =====
     T_Bantuan_Administrasi
     T_Permohonan_Surat
 
-    %% ===== TABEL YANG SUDAH ADA (jangkar) =====
+    %% ===== TABEL YANG SUDAH ADA (jangkar, lihat erd-perisai-lengkap.mermaid) =====
     M_Anggota
-    M_Periode
-    M_Departemen
+    M_Mentor
     T_Partisipasi_Lomba

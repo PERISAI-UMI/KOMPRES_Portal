@@ -22,10 +22,12 @@ Di Portal Kompres (Fase 1 & Fase 2), kini ada **2 tabel tambahan** pada database
    - `poin_sanksi` (INTEGER `0` atau `-25` bila gagal Treatment H+14)
    - `sanksi_diterapkan_pada` (epoch detik)
 
-> **Catatan kompatibilitas & infrastruktur (pembaruan 2026-12-25):**
+> **Status sisi Portal Kompres & catatan kompatibilitas (pembaruan 2026-12-26):**
+> - **Sudah diimplementasi di sisi Kompres:** Migrasi tabel `T_Poin_Lomba` (Fase 1) dan `T_Monev_Rapor` (Fase 2), perhitungan total poin terpadu (`apps/kompres/src/features/poin/queries.ts`), halaman penetapan poin khusus PSDM (`/psdm/penetapan-poin`), serta evaluasi otomatis Treatment H+14 (`-25` poin pada `T_Monev_Rapor.poin_sanksi`) melalui Cloudflare Cron Trigger (`*/5 * * * *`, handler `scheduled()` di `apps/kompres/src/worker.ts` → `POST /api/cron/notifikasi`).
+> - **Belum diimplementasi di sisi Kompres (Fase 3):** Bantuan administrasi, bimtek, papan peringkat publik (`/peringkat`), rekap lintas periode (`/kompres/rekap`).
 > - Role Portal Kompres memakai `M_Role.modul = 'kompres'`, sehingga filter `M_Role WHERE modul = 'psdm'` di Portal PSDM tidak terpengaruh sama sekali. Selama `T_Poin_Lomba` dan `T_Monev_Rapor` kosong, dampaknya **nol**.
-> - Portal Kompres kini berjalan di **Cloudflare Workers** (`@prisma/adapter-libsql/web`) dengan penyimpanan **Backblaze B2** dan email **Resend**. Perubahan infrastruktur ini **tidak memerlukan perubahan stack/storage/email apa pun di Portal PSDM**.
-> - Sanksi otomatis `-25` poin pada `T_Monev_Rapor.poin_sanksi` dijalankan otomatis oleh Cloudflare Cron Trigger (`*/5 * * * *`) milik Portal Kompres. Portal PSDM cukup membacanya di query `getPointsSummary` tanpa perlu membuat cron tambahan.
+> - Portal Kompres kini berjalan di **Cloudflare Workers** (`vinext` + `@prisma/adapter-libsql/web`, domain `kompres.perisaiumi.web.id`) dengan penyimpanan **Backblaze B2** dan email **Resend**. Perubahan infrastruktur ini **tidak memerlukan perubahan stack/storage/email apa pun di Portal PSDM**; Portal PSDM juga tetap kompatibel dengan `M_Akun.password_hash` (Kompres mendukung verifikasi `bcrypt` dan PBKDF2 legacy 100.000 iterasi tanpa rehash).
+> - Portal PSDM cukup membaca `T_Poin_Lomba` dan `T_Monev_Rapor` di query `getPointsSummary` tanpa perlu membuat cron tambahan.
 
 ---
 

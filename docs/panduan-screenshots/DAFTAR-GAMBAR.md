@@ -58,3 +58,7 @@ Seluruh gambar di folder ini diambil dalam resolusi HiDPI (2x, tajam saat ditemp
 | No | Nama File | Halaman / Langkah |
 | :-: | :--- | :--- |
 | 35 | `35-psdm-penetapan-poin-khusus.png` | Penetapan Poin Khusus `LAINNYA_PSDM` (`/psdm/penetapan-poin`) |
+
+---
+
+> **Catatan cakupan Fase 3:** Lima halaman placeholder Fase 3 (`/bantuan`, `/bimtek`, `/peringkat`, `/kompres/bantuan`, dan `/kompres/rekap`) belum diimplementasi penuh sehingga belum memiliki tangkapan layar pada daftar ini.
