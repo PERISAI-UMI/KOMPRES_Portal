@@ -6,24 +6,29 @@
   "routes": [
     {
       "pattern": "kompres.perisaiumi.web.id",
-      "custom_domain": true
-    }
+      "custom_domain": true,
+    },
   ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
     "traces": {
-      "enabled": true
-    }
+      "enabled": true,
+    },
   },
   "triggers": {
-    "crons": ["*/5 * * * *"]
+    "crons": ["*/5 * * * *"],
+  },
+  // Workers Paid: SSR vinext membutuhkan lebih dari batas Free 10 ms secara sporadis.
+  // Nilai ini tetap membatasi runaway request dan mencakup HTTP serta Cron.
+  "limits": {
+    "cpu_ms": 30000,
   },
   "kv_namespaces": [
     {
       "binding": "RATE_LIMIT_KV",
-      "id": "8a48627b80ac4131b0447ffc14096c8b"
-    }
+      "id": "8a48627b80ac4131b0447ffc14096c8b",
+    },
   ],
   "vars": {
     "TZ": "Asia/Makassar",
@@ -31,7 +36,7 @@
     "STORAGE_DRIVER": "b2",
     "MAIL_DRIVER": "resend",
     "MAIL_FROM_NAME": "Kompetisi dan Prestasi UKM PERISAI",
-    "MAIL_DAILY_CAP": "90"
+    "MAIL_DAILY_CAP": "90",
   },
   // Secret wajib dipasang lewat `npx wrangler secret put <NAMA>`:
   // - TURSO_DATABASE_URL
@@ -62,6 +67,6 @@
     "html_handling": "none",
     "not_found_handling": "none",
     "binding": "ASSETS",
-    "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*"]
-  }
+    "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+  },
 }

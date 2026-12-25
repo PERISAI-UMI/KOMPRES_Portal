@@ -58,10 +58,13 @@ export function useLiveNotifications(enabled: boolean): number {
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState(0);
   const initializedRef = useRef(false);
+  const pollInFlightRef = useRef(false);
 
   const poll = useCallback(async () => {
     if (!enabled || typeof window === 'undefined') return;
     if (document.visibilityState === 'hidden') return;
+    if (pollInFlightRef.current) return;
+    pollInFlightRef.current = true;
 
     try {
       const res = await fetch('/api/notifikasi/terbaru', {
@@ -130,6 +133,8 @@ export function useLiveNotifications(enabled: boolean): number {
       }
     } catch {
       // Gagal jaringan ringan: coba lagi di siklus berikutnya
+    } finally {
+      pollInFlightRef.current = false;
     }
   }, [enabled, router]);
 

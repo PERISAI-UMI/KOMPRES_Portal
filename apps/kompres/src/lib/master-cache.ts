@@ -89,7 +89,7 @@ export function invalidateCategoryCache(): void {
 }
 
 export function invalidateOpportunitiesCache(): void {
-  invalidateCache('opportunities:selectable');
+  invalidateCacheByPrefix('opportunities:');
 }
 
 export function invalidatePointsCache(): void {

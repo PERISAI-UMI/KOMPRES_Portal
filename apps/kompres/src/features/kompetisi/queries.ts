@@ -1,4 +1,5 @@
 import { getDb, Prisma } from '@perisai/db';
+import { cachedQuery } from '@/lib/cache';
 import { listActiveCategoriesCached } from '@/lib/master-cache';
 
 export interface CategoryListItem {
@@ -70,6 +71,7 @@ export interface PaginatedOpportunities {
 }
 
 const DEFAULT_PAGE_SIZE = 10;
+const PUBLISHED_OPPORTUNITIES_CACHE_TTL_MS = 10_000;
 
 interface RawOppListRow {
   id_kompetisi: number | bigint;
@@ -99,45 +101,46 @@ export async function listPublishedOpportunities(params: {
   page?: number;
   pageSize?: number;
 }): Promise<PaginatedOpportunities> {
-  const db = getDb();
-  const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE;
+  const pageSize = Math.min(Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE), DEFAULT_PAGE_SIZE);
   const page = Math.max(1, params.page ?? 1);
   const offset = (page - 1) * pageSize;
-  const nowEpoch = Math.floor(Date.now() / 1000);
+  const search = params.search?.trim() ?? '';
+  const idKategori = params.idKategori ?? null;
+  const tingkat = params.tingkat?.trim() ?? '';
+  const statusBuka = params.statusBuka ?? 'buka';
+  const cacheKey = `opportunities:published:${JSON.stringify({ search, idKategori, tingkat, statusBuka, page, pageSize })}`;
 
-  const conditions: Prisma.Sql[] = [Prisma.sql`c.status = 'published'`];
+  return cachedQuery(cacheKey, PUBLISHED_OPPORTUNITIES_CACHE_TTL_MS, async () => {
+    const db = getDb();
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    const conditions: Prisma.Sql[] = [Prisma.sql`c.status = 'published'`];
 
-  if (params.search?.trim()) {
-    const pattern = `%${params.search.trim()}%`;
-    conditions.push(
-      Prisma.sql`(c.nama_kompetisi LIKE ${pattern} OR c.penyelenggara LIKE ${pattern} OR c.kategori LIKE ${pattern})`,
-    );
-  }
+    if (search) {
+      const pattern = `%${search}%`;
+      conditions.push(
+        Prisma.sql`(c.nama_kompetisi LIKE ${pattern} OR c.penyelenggara LIKE ${pattern} OR c.kategori LIKE ${pattern})`,
+      );
+    }
 
-  if (params.idKategori) {
-    conditions.push(Prisma.sql`c.id_kategori = ${params.idKategori}`);
-  }
+    if (idKategori) {
+      conditions.push(Prisma.sql`c.id_kategori = ${idKategori}`);
+    }
 
-  if (params.tingkat) {
-    conditions.push(Prisma.sql`c.tingkat = ${params.tingkat}`);
-  }
+    if (tingkat) {
+      conditions.push(Prisma.sql`c.tingkat = ${tingkat}`);
+    }
 
-  if (params.statusBuka === 'buka') {
-    conditions.push(
-      Prisma.sql`(c.deadline_pendaftaran IS NULL OR c.deadline_pendaftaran >= ${nowEpoch})`,
-    );
-  } else if (params.statusBuka === 'tutup') {
-    conditions.push(Prisma.sql`c.deadline_pendaftaran < ${nowEpoch}`);
-  }
+    if (statusBuka === 'buka') {
+      conditions.push(
+        Prisma.sql`(c.deadline_pendaftaran IS NULL OR c.deadline_pendaftaran >= ${nowEpoch})`,
+      );
+    } else if (statusBuka === 'tutup') {
+      conditions.push(Prisma.sql`c.deadline_pendaftaran < ${nowEpoch}`);
+    }
 
-  const whereClause = Prisma.join(conditions, ' AND ');
+    const whereClause = Prisma.join(conditions, ' AND ');
 
-  // 2 kueri SQL flat paralel (1 RTT) menggantikan nested Prisma include + _count
-  const [countRows, rows] = await Promise.all([
-    db.$queryRaw<Array<{ cnt: number | bigint }>>`
-      SELECT COUNT(*) AS cnt FROM T_Kompetisi c WHERE ${whereClause}
-    `,
-    db.$queryRaw<RawOppListRow[]>`
+    const rows = await db.$queryRaw<(RawOppListRow & { total_count: number | bigint })[]>`
       SELECT
         c.id_kompetisi,
         c.slug,
@@ -155,45 +158,46 @@ export async function listPublishedOpportunities(params: {
         c.link_pendaftaran,
         c.link_panduan,
         c.link_poster,
-        (SELECT COUNT(*) FROM T_Partisipasi_Lomba p WHERE p.id_kompetisi = c.id_kompetisi) AS participation_count
+        (SELECT COUNT(*) FROM T_Partisipasi_Lomba p WHERE p.id_kompetisi = c.id_kompetisi) AS participation_count,
+        COUNT(*) OVER () AS total_count
       FROM T_Kompetisi c
       LEFT JOIN M_Kategori_Lomba k ON k.id_kategori = c.id_kategori
       WHERE ${whereClause}
       ORDER BY c.deadline_pendaftaran ASC, c.created_at DESC
       LIMIT ${pageSize} OFFSET ${offset}
-    `,
-  ]);
+    `;
 
-  const total = Number(countRows[0]?.cnt ?? 0);
-  const items: OpportunitySummaryItem[] = rows.map((row) => ({
-    id_kompetisi: Number(row.id_kompetisi),
-    slug: row.slug,
-    nama_kompetisi: row.nama_kompetisi,
-    penyelenggara: row.penyelenggara,
-    tipe: row.tipe,
-    tingkat: row.tingkat,
-    kategori: row.kategori_label,
-    id_kategori: row.id_kategori !== null ? Number(row.id_kategori) : null,
-    jenis_peserta: row.jenis_peserta,
-    deadline_pendaftaran:
-      row.deadline_pendaftaran !== null ? Number(row.deadline_pendaftaran) : null,
-    tanggal_pelaksanaan: row.tanggal_pelaksanaan,
-    status: row.status,
-    updated_at: Number(row.updated_at),
-    link_pendaftaran: row.link_pendaftaran,
-    link_panduan: row.link_panduan,
-    link_poster: row.link_poster,
-    participationCount: Number(row.participation_count),
-  }));
+    const total = Number(rows[0]?.total_count ?? 0);
+    const items: OpportunitySummaryItem[] = rows.map((row) => ({
+      id_kompetisi: Number(row.id_kompetisi),
+      slug: row.slug,
+      nama_kompetisi: row.nama_kompetisi,
+      penyelenggara: row.penyelenggara,
+      tipe: row.tipe,
+      tingkat: row.tingkat,
+      kategori: row.kategori_label,
+      id_kategori: row.id_kategori !== null ? Number(row.id_kategori) : null,
+      jenis_peserta: row.jenis_peserta,
+      deadline_pendaftaran:
+        row.deadline_pendaftaran !== null ? Number(row.deadline_pendaftaran) : null,
+      tanggal_pelaksanaan: row.tanggal_pelaksanaan,
+      status: row.status,
+      updated_at: Number(row.updated_at),
+      link_pendaftaran: row.link_pendaftaran,
+      link_panduan: row.link_panduan,
+      link_poster: row.link_poster,
+      participationCount: Number(row.participation_count),
+    }));
 
-  return {
-    items,
-    total,
-    page,
-    pageSize,
-    totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    asOfEpoch: nowEpoch,
-  };
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      asOfEpoch: nowEpoch,
+    };
+  });
 }
 
 export async function getPublishedOpportunityBySlug(slug: string) {
